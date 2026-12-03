@@ -2143,3 +2143,17 @@ def test_load_acd_defaults_to_quiet(capsys):
     load_acd(os.path.join("..", "resources", "CuteLogix.ACD"))
     captured = capsys.readouterr()
     assert "Getting records from ACD" not in captured.err
+
+
+def test_get_tag_value_keyerror_names_the_scopes_that_have_the_tag():
+    project = load_acd(os.path.join("..", "resources", "CuteLogix.ACD"), verbose=False)
+    from acd.api import _all_tags
+    scoped = [(p, n) for (p, n) in _all_tags(project) if p]
+    assert scoped, "fixture has no program-scope tag"
+    program, name = scoped[0]
+    with pytest.raises(KeyError) as excinfo:
+        get_tag_value(project, name)
+    assert "program_name" in str(excinfo.value) and repr(program) in str(excinfo.value)
+    with pytest.raises(KeyError) as plain:
+        get_tag_value(project, "NoSuchTag_x")
+    assert "program_name" not in str(plain.value)

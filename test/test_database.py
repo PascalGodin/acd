@@ -1032,3 +1032,29 @@ def test_dedupe_comps_records_still_prefers_larger_between_same_kind():
     a = (5, 1, "R", 0, 271, b"a" * 5, False)
     b = (5, 1, "R", 0, 259, b"b" * 9, False)
     assert _dedupe_comps_records([a, b])[(5, 1)][5] == b"b" * 9
+
+
+# First 124 bytes of a real INT[30] tag's data-table record (ids only, no project content) from a project whose
+# records list the 0x66 value attribute among the parsed extended records: the value blob starts right after
+# that attribute's 8-byte header, at offset 124. A previous version skipped past the blob and returned the
+# wrong values for most tags in such a project.
+_INT_ARRAY_RECORD_HEAD = bytes.fromhex(
+    "1990568fb3fb4c0428006a00410500000000000000007021160000000000000000000000000000000000ffffffff00000000"
+    "970d46b0842116006a00000000000000000000003ff47f37920100000400000064000000100000001e000000000000000000"
+    "0000010000006500000002000000c320660000003c000000"
+)
+
+
+def test_tag_value_offset_when_the_value_attribute_is_among_the_parsed_records():
+    import sqlite3
+    import struct
+    from acd.l5x.elements.decode import _read_tag_initial_value, _tag_value_blob_offset
+
+    values = [136, 87, 3, 0, 0, 0, 15, 0, 0, 0, 13983, 0, 0, 0, 0, 14, 19, 0, 0, 0, 30, 750, 200, 400, 10000,
+              50, 10000, 0, 0, 0]
+    record = _INT_ARRAY_RECORD_HEAD + struct.pack("<30h", *values) + bytes(296)
+    assert _tag_value_blob_offset(record) == 124
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE comps (object_id INTEGER, record BLOB)")
+    db.execute("INSERT INTO comps VALUES (7, ?)", (record,))
+    assert _read_tag_initial_value(db.cursor(), 7, "INT", 30, is_array=True) == values

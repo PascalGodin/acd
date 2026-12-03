@@ -263,7 +263,7 @@ _AOI_EXECUTE_FLAG_COLUMN_BY_ROUTINE_NAME = {
 
 # Bump when a decoder change alters what _materialize() stores (or the schema gains a table): a cached DB built
 # by an older version is then rebuilt on the next open instead of silently serving stale data.
-_BUILD_VERSION = 3
+_BUILD_VERSION = 4
 
 _SCHEMA = """
 DROP TABLE IF EXISTS proj_meta;
@@ -3199,7 +3199,7 @@ class ProjectDB:
     def describe(self, path: str, program_name: Union[str, None] = None,
                  single_line: bool = False) -> Union[str, None]:
         """The description Studio shows for an operand such as `"MyModule:0:I.Data.3"`, `"Tags[2].Run"` or
-        `"\MainProgram.Count"`; None when nothing is stored. See `read_api.describe()`."""
+        `"\\MainProgram.Count"`; None when nothing is stored. See `read_api.describe()`."""
         return read_api.describe(self._conn, path, program_name, single_line)
 
     def operand_comments(self, prefix: Union[str, None] = None,

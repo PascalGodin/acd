@@ -47,7 +47,14 @@ def _tag_value_blob_offset(raw_rec: bytes) -> int:
     """
     try:
         r = RxGeneric.from_bytes(raw_rec)
-        consumed = 82 + sum(8 + len(bytes(er.value)) for er in r.extended_records)
+        consumed = 82
+        for er in r.extended_records:
+            # In some records (seen on a V38 project) the parser also returns the 0x66 value attribute
+            # itself: the value bytes then start right after its 8-byte header, and counting its length too
+            # would skip past the data.
+            if er.attribute_id == 0x66:
+                return consumed + 8
+            consumed += 8 + len(bytes(er.value))
         return consumed + 8
     except Exception:
         return 0x1A2

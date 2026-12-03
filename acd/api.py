@@ -779,11 +779,17 @@ def get_tag_value(project: RSLogix5000Content, tag_name: str, program_name: str 
     saved, even from a project saved online). "value" is None and
     "message_parameters" holds the offline MSG configuration instead.
 
-    Raises KeyError if no tag by that name exists in the given scope.
+    Raises KeyError if no tag by that name exists in the given scope; the message names the other scopes (programs)
+    that do have a tag of that name, since a program-scope tag is invisible without `program_name`.
     """
     tag = _all_tags(project).get((program_name or "", tag_name))
     if tag is None:
-        raise KeyError(f"No tag {tag_name!r} in scope {program_name or 'controller'!r}")
+        elsewhere = sorted({prog for (prog, name) in _all_tags(project) if name == tag_name and prog != (program_name or "")})
+        hint = ""
+        if elsewhere:
+            where = ", ".join(repr(p) if p else "controller" for p in elsewhere)
+            hint = f" (a tag with that name exists in: {where}; pass program_name= for a program scope)"
+        raise KeyError(f"No tag {tag_name!r} in scope {program_name or 'controller'!r}{hint}")
     base = {"name": tag.name, "data_type": tag.data_type, "dimensions": tag.dimensions}
     if (tag.data_type or "").upper() == "MESSAGE":
         # A MESSAGE tag's stored value is a descriptor (it starts with the tag's own

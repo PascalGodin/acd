@@ -74,8 +74,12 @@ def test_alias_falls_back_to_its_target(conn):
 
 
 def test_program_scope(conn):
-    assert read_api.describe(conn, "Count") is None
     assert read_api.describe(conn, "Count", program_name="MainProgram") == "Parts counted"
+    assert read_api.describe(conn, "Count") == "Parts counted"      # unique across programs: found without scope
+    conn.execute("INSERT INTO proj_programs (id, name, disabled, test_edits) VALUES (2, 'Other', 'false', 'false')")
+    conn.execute("INSERT INTO proj_tags (program_id, name, tag_type, data_type_name, external_access) "
+                 "VALUES (2, 'Count', 'Base', 'DINT', 'Read/Write')")
+    assert read_api.describe(conn, "Count") is None                 # ambiguous across programs
     assert read_api.describe(conn, "\\MainProgram.Count") == "Parts counted"
     assert read_api.describe(conn, "Count", program_name="Missing") is None
 

@@ -133,6 +133,14 @@ def resolve_tag(conn: sqlite3.Connection, path: str, program_name: Optional[str]
             row = _find_tag(conn, scope, name)
             if row is not None:
                 return _Resolved(row[0], row[1], row[2], rest, row[3], row[4], row[5])
+    if program_name is None:
+        # Not a controller tag: accept a program tag when exactly one program has that name (ambiguity -> None).
+        matches = [r for name in candidates for r in conn.execute(
+            "SELECT id, program_id, name, data_type_name, tag_type, target FROM proj_tags "
+            "WHERE program_id != 0 AND name=? COLLATE NOCASE", (name,))]
+        if len(matches) == 1:
+            row = matches[0]
+            return _Resolved(row[0], row[1], row[2], rest, row[3], row[4], row[5])
     return None
 
 

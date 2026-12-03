@@ -244,8 +244,9 @@ caused three false "bugs" in one verification pass before being caught):
 `module_inhibited()` in `builders_module.py`). Found against an L5X export of CPM_TrimmerSorter: the L5X
 had 3 inhibited modules (all PowerFlex 700 drives) out of 48; the bit is set on exactly those 3 and clear on
 the other 44 modules that have attribute 0x1. An earlier search failed because it assumed only one module was
-inhibited: with a single positive, the differential finds only per-module ids. **Limits:** one project, and the
-positives share one drive model, so it is unconfirmed for other module types. The record is not
+inhibited: with a single positive, the differential finds only per-module ids. **Second project:** BPM_TrimmerSorter_20260707 (92 parsed modules) has 4 inhibited modules in its L5X
+(a PowerFlex 400-E and 3 RIO-ADAPTERs); the parser returns exactly those 4. So the bit holds across drive and RIO
+adapter types and two projects. **Limits:** only 2 projects so far; the non-Ethernet-drive, local-chassis case is untested. The record is not
 in the Standard connection record, tag records, or Nameless record (all checked).
 
 ## Connection Type / RPI (Module builder)

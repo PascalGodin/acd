@@ -815,7 +815,7 @@ def test_datatype_builder_excludes_deleted_member_with_stale_extended_record():
     # this fix, DataTypeBuilder matched a stale extended record's name
     # against ANY child row regardless of record_type, silently resurrecting
     # a deleted member as if it were live. Found via a real project (UDT
-    # "Trimmer", 15 scalar members consolidated into an array "Saw_Pos[32]"
+    # with 15 scalar members consolidated into an array
     # and re-saved): the type's own declared member_count correctly read
     # back as 1, but 15 stale extended records for the deleted scalars were
     # still present, each matching its own still-present (record_type=512)
@@ -1449,7 +1449,7 @@ def test_aoi_builder_decodes_execute_flags_bitmask(flags_byte, expected):
     # "false", "false", "false" -- never actually reading them from the
     # real ACD binary at all. Reverse-engineered from 4 real, isolated
     # single-flag-at-a-time saves of the same real AOI
-    # (VAB_SQL_BuildDelimString, Bethel_Planer project): baseline 0x00
+    # (a real AOI): baseline 0x00
     # (all false) -> +ExecutePrescan 0x10 -> +ExecutePostscan 0x14 ->
     # +ExecuteEnableInFalse 0x15, each save changing only the one expected
     # bit relative to the previous save, at ext01 relative offset 2. This

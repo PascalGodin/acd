@@ -1692,7 +1692,7 @@ def export_routine(project: RSLogix5000Content, routine: Routine, output_path, o
 
     # An Alias tag's target must also be included -- Studio 5000's own
     # export does this too (e.g. a routine using alias "Sort_Enc_Calibrated"
-    # also includes its AliasFor target "HTV_ECal_SortPos" as its own <Tag>,
+    # also includes its AliasFor target "TargetTag" as its own <Tag>,
     # even though the target's own name never literally appears in the rung
     # text). Resolved iteratively since a target could itself be an alias
     # (rare, but handled for robustness); target names are stripped of any

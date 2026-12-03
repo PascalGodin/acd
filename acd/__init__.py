@@ -96,7 +96,7 @@ step, so a call never returns more than actually asked for:
   - `db_get_tag_comment(acd_path, name, path=None, program_name=None)` --
     the comment at `path` on tag `name`; `path=None`/`""` is the tag's own
     whole-tag description, otherwise the FULL tag-qualified address (tag
-    name included, e.g. `"HTV_BStatus_Status[0].2"`, not just `"[0].2"`) --
+    name included, e.g. `"MyArray[0].2"`, not just `"[0].2"`) --
     same convention as `db_set_tag_comment()`. Returns `None` if no comment
     is stored there (normal, not an error). A real project's per-bit
     comments often resolve ambiguity plain rung text/tag names alone don't

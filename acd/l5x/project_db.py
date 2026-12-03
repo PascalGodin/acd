@@ -1362,11 +1362,11 @@ class ProjectDB:
         `set_tag_comment()` (same `path` convention: `path=None`/`""` is
         the tag's own whole-tag description; otherwise the FULL
         tag-qualified address, tag name included, e.g.
-        `"HTV_BStatus_Status[0].2"`, not just `"[0].2"`).
+        `"MyArray[0].2"`, not just `"[0].2"`).
 
         Added after a real report: there was no read path anywhere for a
         comment `db_set_tag_comment()` had a write path for -- a real
-        project's per-bit comments (e.g. `HTV_BStatus_Status[0].2`
+        project's per-bit comments (e.g. `MyArray[0].2`
         commented `"Tray 1 Full"` in Studio) resolve real ambiguity in
         legacy ladder logic that rung text and tag names alone don't, and
         the only way to get them before this was asking a human to relay

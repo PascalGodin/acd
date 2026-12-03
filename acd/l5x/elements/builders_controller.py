@@ -305,7 +305,7 @@ def _resolve_io_tag_comments(tags: List[Tag], data_types_map: Dict[str, "DataTyp
                               hex_oid_map: Dict[int, str]) -> None:
     """Resolve every I/O tag's (a tag whose name contains `:`) own comment
     paths from their raw, hex-OID-based storage form into full Studio 5000
-    addresses (e.g. `"Remote_Moulder046:1:I.Pt15.Data"`), mutating each
+    addresses (e.g. `"Rack1:1:I.Pt15.Data"`), mutating each
     tag's `_comments` list in place. Extracted out of `ControllerBuilder.build()`
     as its own function so it's independently unit-testable against plain
     `Tag`/`DataType`/`Member` objects, without needing a full synthetic

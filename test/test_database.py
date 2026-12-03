@@ -358,7 +358,7 @@ def test_program_builder_resolves_main_routine_name_via_local_ref():
     # a SECOND, unrelated real program (same footer position despite
     # completely different content), and against all 13 real programs in the
     # project -- including 6 whose real main routine is NOT literally named
-    # "Main" at all (e.g. "PowerUp", "Trimmer_LS", "Main_Motors"), ruling out
+    # "Main" at all (e.g. "PowerUp", "Main_Motors"), ruling out
     # a "just guess the routine named Main" heuristic as a coincidence.
     db = sqlite3.connect(":memory:")
     db.execute(

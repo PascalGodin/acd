@@ -114,7 +114,7 @@ def decode_message_params(
     resolve_element turns an ``@tagid@.@memberid@[n]`` placeholder string into
     a tag address (None if it can't); resolve_path turns decoded path text into
     the module name Studio prints when the path points at a project module
-    (e.g. ``2, 10.0.0.9`` -> ``Sorter_VFD``) or returns it unchanged."""
+    (e.g. ``2, 10.0.0.9`` -> ``Group_VFD``) or returns it unchanged."""
     blob = attrs.get(0x01)
     kind_raw = attrs.get(0x68)
     if blob is None or len(blob) < 342 or not kind_raw:
@@ -203,7 +203,7 @@ def resolve_element_placeholders(
     tag_name: Callable[[int], Optional[str]],
     member_name: Callable[[int], Optional[str]],
 ) -> Optional[str]:
-    """``@1ab16c4c@.@4acffcb8@[2]`` -> ``SKT_DATA_Client.Connect_Source[2]``.
+    """``@1ab16c4c@.@4acffcb8@[2]`` -> ``Data_Client.Connect_Source[2]``.
     The first placeholder (or any not preceded by ``.``) is a tag object id; one
     after a ``.`` is a UDT member id."""
     failed = False

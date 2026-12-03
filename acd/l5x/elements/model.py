@@ -171,7 +171,7 @@ def new_bit_member(data_type: "DataType", name: str,
        result yourself) and targets bit 0 of it. Named
        `"Z"*10 + data_type.name[:10] + <next unused sequence number>`,
        mirroring the exact naming convention observed on real UDTs (e.g.
-       `ZZZZZZZZZZLugWrk9`, `ZZZZZZZZZZBin_Sequen1`/`...10` -- see
+       `ZZZZZZZZZZItemWrk9`, `ZZZZZZZZZZBin_Sequen1`/`...10` -- see
        CLAUDE.md) as closely as possible, though this specific
        CREATE-a-new-backing-member path has not itself been independently
        verified against a real Studio 5000 import (the REUSE path needs no

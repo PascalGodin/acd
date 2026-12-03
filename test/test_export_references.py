@@ -266,7 +266,7 @@ def _axis_db(xrefs):
     cur.execute("CREATE TABLE comps(object_id int, comp_name text, parent_id int)")
     cur.execute("CREATE TABLE xrefs(from_id int, to_id int, kind int)")
     cur.executemany("INSERT INTO comps VALUES (?,?,?)", [
-        (1, "FenceAxis_1", 0),       # AXIS_CIP_DRIVE tag
+        (1, "GuideAxis_1", 0),       # AXIS_CIP_DRIVE tag
         (2, "$axisobj$", 0),         # the axis object the tag points at
         (3, "$motiongroupobj$", 0),  # the motion group object containing the axis
         (4, "MotionGroup", 0),       # the MOTION_GROUP tag
@@ -277,11 +277,11 @@ def _axis_db(xrefs):
 
 def test_axis_motion_group_tags_follows_the_three_hop_chain():
     cur = _axis_db([
-        (1, 2, 5),    # FenceAxis_1 -(AXIS_TAG)-> axis object
+        (1, 2, 5),    # GuideAxis_1 -(AXIS_TAG)-> axis object
         (3, 2, 80),   # motion group object -(MOTION_GROUP_AXIS)-> axis object
         (4, 3, 4),    # MotionGroup -(MOTION_GROUP_TAG)-> motion group object
     ])
-    assert _axis_motion_group_tags(cur) == {"FenceAxis_1": ["MotionGroup"]}
+    assert _axis_motion_group_tags(cur) == {"GuideAxis_1": ["MotionGroup"]}
 
 
 def test_axis_motion_group_tags_without_xrefs_table():
@@ -399,9 +399,9 @@ def test_referenced_tag_names_still_matches_st_assignment_colon_equals():
 
 def test_tag_context_dependencies_pulls_in_axis_motion_group():
     tag = SimpleNamespace(tag_type="Base", target=None, data_type="AXIS_CIP_DRIVE",
-                          name="FenceAxis_1")
+                          name="GuideAxis_1")
     project = SimpleNamespace(controller=SimpleNamespace(
-        _msg_config_tags={}, _axis_motion_groups={"FenceAxis_1": ["MotionGroup"]},
+        _msg_config_tags={}, _axis_motion_groups={"GuideAxis_1": ["MotionGroup"]},
     ))
     assert _tag_context_dependencies(tag, "Continuous", project) == ["MotionGroup"]
 

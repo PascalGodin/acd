@@ -689,12 +689,12 @@ def test_set_tag_element_value_navigates_into_builtin_timer_member(acd_copy):
     db = open_project_db(str(acd_copy), verbose=False)
     try:
         _build_motor_with_real_timer_udt(db)
-        db.new_tag("Tray_Accum_Motor", "PDB_MotorRealTimer", dimensions="3")
+        db.new_tag("Bay_Accum_Motor", "PDB_MotorRealTimer", dimensions="3")
 
-        db.set_tag_element_value("Tray_Accum_Motor", "[1].StartFaultTimer.PRE", 1000)
+        db.set_tag_element_value("Bay_Accum_Motor", "[1].StartFaultTimer.PRE", 1000)
 
         project = db.to_controller()
-        tag = next(t for t in project.controller.tags if t.name == "Tray_Accum_Motor")
+        tag = next(t for t in project.controller.tags if t.name == "Bay_Accum_Motor")
         timer = tag._initial_value[1]["StartFaultTimer"]
         assert timer["PRE"] == 1000
         # Every other TIMER status member zero-filled correctly (not a
@@ -736,9 +736,9 @@ def test_set_tag_element_value_builtin_timer_unknown_member_raises_key_error(acd
     db = open_project_db(str(acd_copy), verbose=False)
     try:
         _build_motor_with_real_timer_udt(db)
-        db.new_tag("Tray_Accum_Motor2", "PDB_MotorRealTimer", dimensions="3")
+        db.new_tag("Bay_Accum_Motor2", "PDB_MotorRealTimer", dimensions="3")
         with pytest.raises(KeyError):
-            db.set_tag_element_value("Tray_Accum_Motor2", "[1].StartFaultTimer.NoSuchField", 1)
+            db.set_tag_element_value("Bay_Accum_Motor2", "[1].StartFaultTimer.NoSuchField", 1)
     finally:
         db.close()
 
@@ -750,9 +750,9 @@ def test_set_tag_element_value_cannot_navigate_past_builtin_timer_leaf(acd_copy)
     db = open_project_db(str(acd_copy), verbose=False)
     try:
         _build_motor_with_real_timer_udt(db)
-        db.new_tag("Tray_Accum_Motor3", "PDB_MotorRealTimer", dimensions="3")
+        db.new_tag("Bay_Accum_Motor3", "PDB_MotorRealTimer", dimensions="3")
         with pytest.raises(ValueError, match="not a struct"):
-            db.set_tag_element_value("Tray_Accum_Motor3", "[1].StartFaultTimer.PRE.Bogus", 1)
+            db.set_tag_element_value("Bay_Accum_Motor3", "[1].StartFaultTimer.PRE.Bogus", 1)
     finally:
         db.close()
 
@@ -775,7 +775,7 @@ def test_db_set_tag_element_value_builtin_timer_stateless_wrapper(acd_copy):
 
 def test_set_tag_element_value_navigates_into_real_project_aoi_member(aoi_acd_copy):
     # The literal reported bug: a UDT member typed as a REAL, already-
-    # imported project AOI (e.g. "VAB_MCC_IO" in the reporting project)
+    # imported project AOI (e.g. "Lib_MCC_IO" in the reporting project)
     # raised "Type '...' does not resolve to a known DataType" the same
     # way TIMER/COUNTER used to -- because the data_types_map this method
     # built never included the real AOI's own synthetic instance-shape
@@ -894,9 +894,9 @@ def test_get_tag_comment_element_path(acd_copy):
     db = open_project_db(str(acd_copy), verbose=False)
     try:
         db.new_tag("PDB_GETCOMMENT_TAG", "DINT")
-        db.set_tag_comment("PDB_GETCOMMENT_TAG", "PDB_GETCOMMENT_TAG[0]", "Tray 1 Full")
+        db.set_tag_comment("PDB_GETCOMMENT_TAG", "PDB_GETCOMMENT_TAG[0]", "Bay 1 Full")
 
-        assert db.get_tag_comment("PDB_GETCOMMENT_TAG", "PDB_GETCOMMENT_TAG[0]") == "Tray 1 Full"
+        assert db.get_tag_comment("PDB_GETCOMMENT_TAG", "PDB_GETCOMMENT_TAG[0]") == "Bay 1 Full"
     finally:
         db.close()
 
@@ -938,14 +938,14 @@ def test_list_tag_comments_returns_all_at_once(acd_copy):
     try:
         db.new_tag("PDB_LISTCOMMENT_TAG", "DINT", dimensions="8")
         db.edit_tag("PDB_LISTCOMMENT_TAG", description="whole tag desc")
-        db.set_tag_comment("PDB_LISTCOMMENT_TAG", "PDB_LISTCOMMENT_TAG[0]", "Tray 1 Full")
-        db.set_tag_comment("PDB_LISTCOMMENT_TAG", "PDB_LISTCOMMENT_TAG[1]", "Tray 2 Full")
+        db.set_tag_comment("PDB_LISTCOMMENT_TAG", "PDB_LISTCOMMENT_TAG[0]", "Bay 1 Full")
+        db.set_tag_comment("PDB_LISTCOMMENT_TAG", "PDB_LISTCOMMENT_TAG[1]", "Bay 2 Full")
 
         comments = db.list_tag_comments("PDB_LISTCOMMENT_TAG")
         assert comments == {
             "": "whole tag desc",
-            "PDB_LISTCOMMENT_TAG[0]": "Tray 1 Full",
-            "PDB_LISTCOMMENT_TAG[1]": "Tray 2 Full",
+            "PDB_LISTCOMMENT_TAG[0]": "Bay 1 Full",
+            "PDB_LISTCOMMENT_TAG[1]": "Bay 2 Full",
         }
     finally:
         db.close()
@@ -1885,7 +1885,7 @@ def test_new_routine_requires_exactly_one_of_program_or_aoi(acd_copy):
 
 def test_new_routine_rejects_invalid_aoi_routine_name(acd_copy):
     # Regression test: real Studio 5000 rejected import of a routine named
-    # after the AOI itself ("Lug_Advance_Logic") with "Invalid name for
+    # after the AOI itself ("Item_Advance_Logic") with "Invalid name for
     # Add-On Instruction routine." -- unlike a Program's routine, an AOI's
     # own routine name is a fixed, Rockwell-reserved set.
     db = open_project_db(str(acd_copy), verbose=False)

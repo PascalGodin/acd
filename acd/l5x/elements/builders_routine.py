@@ -42,9 +42,9 @@ class ParameterBuilder(L5xElementBuilder):
         # re-encoded through this offset), but silently collapsed a genuine
         # multi-dim parameter to rank 1 the moment it came from a real
         # Studio 5000 save, which does populate dimension_2/3 for a real 2D/
-        # 3D AOI parameter -- confirmed via a real project (VAB_SQL.ACD,
-        # AOI VAB_SQL_ParseResponseColumns, parameter OutputRows,
-        # VAB_SQL_Value[25,25]) that round-tripped through a real Studio
+        # 3D AOI parameter -- confirmed via a real project (ProjectB.ACD,
+        # AOI Lib_ParseResponseColumns, parameter OutputRows,
+        # Lib_Value[25,25]) that round-tripped through a real Studio
         # import/export and came back dimensions="25" instead of "25,25".
         dim_parts = []
         if len(raw_rec) >= 0x1E:
@@ -595,7 +595,7 @@ def _st_routine_lines(cur: Cursor, routine_object_id: int) -> List[str]:
     order -- sorting by sequence number then scrambles the routine outright
     (moved/edited CASE branches relocated to the wrong position, a label
     separated from its own body). Confirmed via a real project
-    (VAB_SQL.ACD, AOI VAB_SQL_BuildParamString/Logic) where the region
+    (ProjectB.ACD, AOI Lib_BuildParamString/Logic) where the region
     node's own ordered list reproduces the user's real, Studio-displayed
     order exactly, while sequence-number sorting does not. Falls back to
     sequence-number sorting only when no order list is found for a given
@@ -798,7 +798,7 @@ class AoiBuilder(L5xElementBuilder):
             # bitmask byte at ext01 relative offset 2 (0x10/0x04/0x01
             # respectively) -- reverse-engineered from 4 real, isolated
             # single-flag-at-a-time saves of the same real AOI
-            # (VAB_SQL_BuildDelimString): baseline 0x00 (all false) ->
+            # (Lib_BuildDelimString): baseline 0x00 (all false) ->
             # +Prescan 0x10 -> +Postscan 0x14 -> +EnableInFalse 0x15, each
             # save changing only the one expected bit versus the previous
             # save, with the AOI's own top-level comps record otherwise
@@ -859,7 +859,7 @@ class AoiBuilder(L5xElementBuilder):
             # NOTE: `seq_number` (used above only as a stable tiebreaker for the
             # rare case two children share the same real order key below) is NOT
             # a reliable Parameter/LocalTag declaration order on its own -- a
-            # real project's AOI (VAB_PowerFlex_753, 17 real parameters) was
+            # real project's AOI (Lib_PowerFlex_753, 17 real parameters) was
             # found to have `seq_number` IDENTICAL (a constant value) for 16 of
             # its 19 RxTagCollection children, making SQLite's tie-break order
             # for those rows effectively arbitrary. This produced a genuinely
@@ -888,7 +888,7 @@ class AoiBuilder(L5xElementBuilder):
             # display order) -- revisit if a future real AOI with a known,
             # confirmed manual reorder disagrees with this.
             # UPDATE: it did. A real AOI whose parameters had been reordered in
-            # Studio (VAB_Unicode_To_ASCII_STRING: EN/DN/ER moved above
+            # Studio (Lib_Unicode_To_ASCII_STRING: EN/DN/ER moved above
             # Source/Dest) still had creation-order member_refs. The real
             # display order is an explicit list in Nameless.Dat -- see
             # _aoi_member_display_order() -- which is now the primary key;

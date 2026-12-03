@@ -177,7 +177,7 @@ def _axis_motion_group_tags(cur) -> Dict[str, List[str]]:
     XRefs.Dat: axis tag -(kind 5)-> axis object <-(kind 80)- motion group
     object <-(kind 4)- MOTION_GROUP tag. Studio's Export Routine includes an
     axis's motion group tag as context (verified: routines doing MAM/MASR on
-    FenceAxis_1 export the MotionGroup tag, which their text never names).
+    GuideAxis_1 export the MotionGroup tag, which their text never names).
     Returns {} for a project DB built before the xrefs table existed."""
     try:
         cur.execute(

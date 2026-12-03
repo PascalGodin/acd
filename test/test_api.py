@@ -157,7 +157,7 @@ def test_export_routine_embeds_full_content_for_not_yet_real_jsr_target(tmp_path
     # OUTRIGHT (a fatal 0x80042001 RxE_NOT_FOUND error, Logix Designer itself
     # closing -- not a normal, graceful "Import failed" validation message)
     # when asked to resolve this. Root-caused and verified against the real
-    # reporting project (VAB_SQL.ACD) directly: a JSR target with no real
+    # reporting project (ProjectB.ACD) directly: a JSR target with no real
     # Comps.Dat object_id (Routine._source_object_id is None) must be
     # rendered with its REAL content instead, the same "no individual Use="
     # convention export_program() already uses for every routine inside its
@@ -223,14 +223,14 @@ def test_find_io_addresses():
     """A real I/O address always contains ':' (Rockwell reserves it for
     module addressing) so this must never match a plain UDT member path."""
     assert find_io_addresses(
-        "XIC(Sorter_VFD:I.DriveStatus_Active)GT(Sorter_LPM,20)TON(Timer[8],?,?);"
-    ) == ["Sorter_VFD:I.DriveStatus_Active"]
+        "XIC(Group_VFD:I.DriveStatus_Active)GT(Group_Rate,20)TON(Timer[8],?,?);"
+    ) == ["Group_VFD:I.DriveStatus_Active"]
     assert find_io_addresses(
         "XIC(Remote_GraderConsole:1:I.Pt14.Data)ONS(BF_Override_ONS);"
     ) == ["Remote_GraderConsole:1:I.Pt14.Data"]
     assert find_io_addresses("MOVE(IO026:I.Data[0],I_26_0);") == ["IO026:I.Data[0]"]
     assert find_io_addresses(
-        "XIC(M304_Sorter_Lug_Chain.VFD.Running)GT(Sorter_LPM,20);"
+        "XIC(M304_Group_Item_Chain.VFD.Running)GT(Group_Rate,20);"
     ) == []
     assert find_io_addresses(
         "XIO(Remote_MCC050:2:O.Pt08.Data)XIO(Remote_MCC050:1:I.Pt08.Data);"
@@ -464,8 +464,8 @@ def test_diff_routine_reproduces_real_jsr_removal_scenario():
 
     rungs_a = [
         "JSR(P_Landing,0);",
-        "JSR(Storage_Table,0)JSR(Lug_Backlog_Table,0)JSR(Lug_loader_Table_Wheels,0);",
-        "JSR(Planer_Outfeed,0);",
+        "JSR(Storage_Table,0)JSR(Item_Backlog_Table,0)JSR(Item_loader_Table_Wheels,0);",
+        "JSR(Unit_Outfeed,0);",
         "JSR(Infeed_LandingTable,0);",
         "XIC(Local:12:I.Data.0)XIC(Local:12:I.Data.1)TON(DelayedControlPowe,?,?);",
         "XIC(B23[1].0)OTL(Clr_InfeedFaults);",
@@ -487,8 +487,8 @@ def test_diff_routine_reproduces_real_jsr_removal_scenario():
             "op": "delete",
             "old": [
                 "JSR(P_Landing,0);",
-                "JSR(Storage_Table,0)JSR(Lug_Backlog_Table,0)JSR(Lug_loader_Table_Wheels,0);",
-                "JSR(Planer_Outfeed,0);",
+                "JSR(Storage_Table,0)JSR(Item_Backlog_Table,0)JSR(Item_loader_Table_Wheels,0);",
+                "JSR(Unit_Outfeed,0);",
             ],
             "new": [],
         }
@@ -1021,7 +1021,7 @@ def test_export_aoi_validate_rejects_unresolved_parameter_type():
 
 def test_export_aoi_rejects_invalid_routine_name():
     # Regression test: real Studio 5000 rejected import of an AOI routine
-    # named "Lug_Advance_Logic" (a natural, but wrong, way to avoid a name
+    # named "Item_Advance_Logic" (a natural, but wrong, way to avoid a name
     # collision with every other AOI's own "Logic" routine) with "Invalid
     # name for Add-On Instruction routine." An AOI's own routine name is a
     # fixed, Rockwell-reserved set, unlike a Program's routine.
@@ -1332,7 +1332,7 @@ def test_tag_to_xml_omits_data_for_skip_decorated_type_even_with_a_decoded_value
     # match Studio's real MESSAGE serialization, which a real Studio 5000
     # import rejected outright ("Failed to set the 'Data' property
     # (Requested item could not be found.)"). Confirmed against a real
-    # project's own MESSAGE tag (VAB_SQL.ACD, SKT_MSG_Client_Connect) --
+    # project's own MESSAGE tag (ProjectB.ACD, Msg_Client_Connect) --
     # this test locks in the fix with a hand-built value reproducing the
     # same shape, independent of that real fixture.
     tag = new_tag("MyMsg", "MESSAGE", value={"Flags": 51, "Path": {"LEN": 64, "DATA": ""}})

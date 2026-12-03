@@ -100,7 +100,7 @@ step, so a call never returns more than actually asked for:
     same convention as `db_set_tag_comment()`. Returns `None` if no comment
     is stored there (normal, not an error). A real project's per-bit
     comments often resolve ambiguity plain rung text/tag names alone don't
-    (e.g. a bit commented `"Tray 1 Full"` changing how a branch should be
+    (e.g. a bit commented `"Bay 1 Full"` changing how a branch should be
     read) -- there was previously a write path (`db_set_tag_comment()`) but
     no way to read one back at all.
   - `db_list_tag_comments(acd_path, name, program_name=None)` -- every

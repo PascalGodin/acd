@@ -1063,8 +1063,8 @@ def _strip_comments_and_strings(text: str) -> str:
 def _validate_array_bounds(lines, tags) -> None:
     """Flag a literal, compile-time-constant-indexed array reference
     (`SomeArray[11]`) whose index is out of bounds for the referenced tag's
-    own declared `Dimensions` -- e.g. `Tray_Accum_Motor[11]` when
-    `Tray_Accum_Motor` is only declared `Dimensions="11"` (valid indices are
+    own declared `Dimensions` -- e.g. `Bay_Accum_Motor[11]` when
+    `Bay_Accum_Motor` is only declared `Dimensions="11"` (valid indices are
     0..10, so index 11 is one past the end).
 
     Added after two real, reported bugs that neither `_validate_rll_rung_syntax()`
@@ -1691,7 +1691,7 @@ def export_routine(project: RSLogix5000Content, routine: Routine, output_path, o
     referenced_names = set(_referenced_tag_names(routine_lines))
 
     # An Alias tag's target must also be included -- Studio 5000's own
-    # export does this too (e.g. a routine using alias "Sort_Enc_Calibrated"
+    # export does this too (e.g. a routine using alias "AliasTag"
     # also includes its AliasFor target "TargetTag" as its own <Tag>,
     # even though the target's own name never literally appears in the rung
     # text). Resolved iteratively since a target could itself be an alias
@@ -1931,7 +1931,7 @@ def export_program(project: RSLogix5000Content, program: Program, output_path,
     comps row named `Motor_Sequence` shares `Motors`' own `object_id` as its
     `parent_id` at all -- in fact no comps row named exactly `Motor_Sequence`
     exists in the current project (a *different*, unrelated top-level
-    program `VAB_Motor_Sequence` does, suggesting the real export may have
+    program `Lib_Motor_Sequence` does, suggesting the real export may have
     been taken at a moment before a rename, or that Program-folder nesting
     is tracked through some other mechanism entirely, not `Comps.Dat`
     `parent_id`). Rather than guess a mechanism real data just disproved,
@@ -2170,11 +2170,11 @@ def export_datatype(project: RSLogix5000Content, data_type: DataType, output_pat
 
     Example:
         project = load_acd("MyController.ACD")
-        lug = next(dt for dt in project.controller.data_types if dt.name == "Lug")
+        lug = next(dt for dt in project.controller.data_types if dt.name == "Item")
         member = new_member("NewField", "DINT", description="Added via acd-tools")
-        insert_at = next(i for i, m in enumerate(lug.members) if m.name == "Z1_Board_Length") + 1
+        insert_at = next(i for i, m in enumerate(lug.members) if m.name == "Z1_Item_Length") + 1
         lug.members.insert(insert_at, member)
-        export_datatype(project, lug, "Lug_modified.L5X")
+        export_datatype(project, lug, "Item_modified.L5X")
         # Studio 5000: right-click Data Types -> Import Data Type... -> select the file
     """
     import datetime
@@ -2233,7 +2233,7 @@ def export_datatype(project: RSLogix5000Content, data_type: DataType, output_pat
 
 # A routine living directly under an AddOnInstructionDefinition is NOT
 # free-named the way a Program's routine is -- confirmed two ways: (1) a
-# real Studio 5000 import of a routine named "Lug_Advance_Logic" (an
+# real Studio 5000 import of a routine named "Item_Advance_Logic" (an
 # otherwise valid, well-formed export) was rejected outright with "Error
 # creating 'Routine' (Invalid name for Add-On Instruction routine.)"; (2) the
 # real, Rockwell-authored AOI_SNTP_QUERY ground-truth export (see CLAUDE.md's

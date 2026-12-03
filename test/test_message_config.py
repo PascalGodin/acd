@@ -88,13 +88,13 @@ def test_decode_path(raw, text):
 
 
 def test_resolve_element_placeholders_tag_member_and_index():
-    tags = {0x1AB16C4C: "SKT_DATA_Client"}
+    tags = {0x1AB16C4C: "Data_Client"}
     members = {0x4ACFFCB8: "Connect_Source"}
     assert (
         resolve_element_placeholders("@1ab16c4c@.@4acffcb8@", tags.get, members.get)
-        == "SKT_DATA_Client.Connect_Source"
+        == "Data_Client.Connect_Source"
     )
-    assert resolve_element_placeholders("@1ab16c4c@[3]", tags.get, members.get) == "SKT_DATA_Client[3]"
+    assert resolve_element_placeholders("@1ab16c4c@[3]", tags.get, members.get) == "Data_Client[3]"
     assert resolve_element_placeholders("@deadbeef@", tags.get, members.get) is None
 
 

@@ -131,7 +131,7 @@ for path, text in tag._comments:
 # e.g.:
 #   MyStatusTag[10].11: Some bit-level description
 #   Local:10:I.Data.13: Photo-eye 13
-#   IO074:I.Data[0].0: Tray 4 / Accumulation / Motor Aux.
+#   IO074:I.Data[0].0: Bay 4 / Accumulation / Motor Aux.
 #   ProcessStatus.Feedback.UsingBackupSolution: Should be 1 if...
 ```
 
@@ -236,7 +236,7 @@ from acd import diff_routine
 
 print(diff_routine(routine_a, routine_b))
 # {'status': 'changed', 'changes': [{'op': 'delete',
-#   'old': ['JSR(P_Landing,0);', 'JSR(Storage_Table,0)...', 'JSR(Planer_Outfeed,0);'],
+#   'old': ['JSR(P_Landing,0);', 'JSR(Storage_Table,0)...', 'JSR(Unit_Outfeed,0);'],
 #   'new': []}]}
 # -- the other rungs (which shifted position by 3) are correctly recognized
 # as unchanged and don't appear in "changes" at all.

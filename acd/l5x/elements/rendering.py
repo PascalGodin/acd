@@ -244,7 +244,7 @@ _SKIP_DECORATED: set = {
 # object references -- a motion axis, a message config, a hardware module --
 # not data a "constant" flag applies to). MESSAGE was already handled;
 # MODULE and AXIS_CIP_DRIVE confirmed via a real project's own AOI exports
-# (VAB_PowerFlex_525/700's "Ethernet_Module" parameter, AOI_CIP_Home_Torque's
+# (Lib_PowerFlex_525/700's "Ethernet_Module" parameter, AOI_CIP_Home_Torque's
 # "Inp_Axis" parameter -- both Usage="InOut" with no Constant= in Studio's
 # own export, where our old MESSAGE-only rule still emitted Constant="false").
 # The rest of _SKIP_DECORATED (ALARM_DIGITAL, AXIS_SERVO, PID_ENHANCED,
@@ -1088,7 +1088,7 @@ def _build_comments_xml(tag_name: str, comments: List[Tuple[str, str]]) -> str:
 
     Each entry in *comments* is a ``(path, text)`` pair as stored on
     ``Tag._comments`` -- *path* is the fully-resolved address INCLUDING the
-    tag name prefix (e.g. ``"MyTag.Gain"``, ``"MyTag[2,2,1].BfrLug.Z5_SawPattern.3"``,
+    tag name prefix (e.g. ``"MyTag.Gain"``, ``"MyTag[2,2,1].BfrItem.Z5_SawPattern.3"``,
     per ``TagBuilder``/``ControllerBuilder``'s normalization), except for the
     empty-path entry which is the tag's own whole-tag description (handled
     separately via ``<Description>``) and is skipped here. Any leftover
@@ -1097,9 +1097,9 @@ def _build_comments_xml(tag_name: str, comments: List[Tuple[str, str]]) -> str:
 
     Verified against a real Studio 5000 L5X export: the ``Operand=`` attribute
     is the path suffix (tag name stripped) fully UPPERCASED (e.g.
-    ``Operand=".GAIN"``, ``Operand="[2,2,1].BFRLUG.Z5_SAWPATTERN.3"``), even
+    ``Operand=".GAIN"``, ``Operand="[2,2,1].BFRITEM.Z5_PATTERN.3"``), even
     though member names keep their original casing everywhere else in the
-    document (e.g. ``StructureMember Name="BfrLug"``). The comment text
+    document (e.g. ``StructureMember Name="BfrItem"``). The comment text
     itself is NOT collapsed to a single line the way ``<Description>`` is --
     multi-line text is preserved as-is inside the CDATA block.
 

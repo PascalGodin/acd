@@ -189,7 +189,7 @@ L5X, or the tag's `<Description>`). Getting the full address (`Tag[3].Flags.2`, 
    `<Comments><Comment Operand="...">` block, positioned after `<Description>` and before
    `<Data>` — verified against a real project to be the correct position/shape. `Operand=` is
    the path with the tag name prefix stripped and the remainder **fully upper-cased** (e.g.
-   `Operand=".GAIN"`, `Operand="[2,2,1].BFRLUG.Z5_SAWPATTERN.3"`), even though member names keep
+   `Operand=".GAIN"`, `Operand="[2,2,1].BFRITEM.Z5_PATTERN.3"`), even though member names keep
    their original casing everywhere else in the document. The comment text itself is **not**
    collapsed to one line the way `.description`/`<Description>` is — multi-line text is
    preserved as-is inside the CDATA. There used to be a second, separate mechanism
@@ -197,7 +197,7 @@ L5X, or the tag's `<Description>`). Getting the full address (`Tag[3].Flags.2`, 
    node; it was removed after confirming **zero** such occurrences in a real project's L5X —
    array-element/bit comments only ever appear in the standalone `<Comments>` block.
 7. **AOI InOut-parameter binding metadata masquerading as a comment.** When a UDT member's
-   DataType is itself an AOI (e.g. a `VFD` member typed as AOI `VAB_PowerFlex_753`), Rockwell
+   DataType is itself an AOI (e.g. a `VFD` member typed as AOI `Lib_PowerFlex_753`), Rockwell
    records which of that AOI's InOut parameters is wired up using the *exact same* Comments.Dat
    record shape as a real per-element comment: the ref resolves to the whole member (e.g.
    `.VFD`), and the text is literally the AOI's own parameter name (e.g. `"Ethernet_Module"`).
@@ -296,7 +296,7 @@ go in L5X). Reverted rather than ship a fix justified by an invalid inference.
 
 **Second attempt (real investigation, with the user actively checking Studio 5000 directly) found
 the actual mechanism.** The same real project has a routine literally named `SLC_504` containing
-five `MSG` instructions (`SLC_Stacker_Write`/`Read`, `SLC_Planer_Write`/`Read`/`Read2`) reading and
+five `MSG` instructions (`SLC_UnitA_Write`/`Read`, `SLC_UnitB_Write`/`Read`/`Read2`) reading and
 writing an external SLC 5/04 (SLC-500-family) controller over **DH+**, routed through a real
 `1756-DHRIO` bridge module (`RIO_Slot_3`) — confirmed directly via Studio's own Message
 Configuration dialog: Communication Method = DH+, Path = `RIO_Slot_3`, and **"Cache Connections"
@@ -452,15 +452,15 @@ The "Phantom `<Program>`/`<Module>`/`<Tag>`/`<Routine>` elements" fix (see "Whol
 element-count verification" above) filters out deleted-but-not-purged comps records for those four
 object kinds via a distinct `record_type`/enum value — but this was never applied to **UDT
 members**, and a real project turned up the exact same class of bug there too. Found via a user
-report: `project.controller.data_types` for a real, freshly re-saved project (`Trimmer`, edited in
-Studio 5000 to consolidate 16 scalar `DINT` members into a single `Saw_Pos[32]` array) returned 16
+report: `project.controller.data_types` for a real, freshly re-saved project (`Machine`, edited in
+Studio 5000 to consolidate 16 scalar `DINT` members into a single `Cut_Pos[32]` array) returned 16
 members instead of the expected 1.
 
 Root cause, confirmed directly against the raw comps data: a member-collection child's own
 `record_type` is `256` for a live member, `512` for a deleted one — the same convention already
 established elsewhere in this file. Deleting a member correctly flips its own child row to `512`,
 and correctly updates the type's own declared `member_count` (extended-record attribute `0x64`,
-verified to read back as `1` for the real `Trimmer` case) — but does **not** reliably purge that
+verified to read back as `1` for the real `Machine` case) — but does **not** reliably purge that
 member's own extended-record descriptor from the *type's* own comps row. `DataTypeBuilder.build()`
 never checked either signal: it matched every extended-record descriptor (attribute_id `>= 0x6E`)
 against *any* same-named member-collection child regardless of that child's own `record_type`,
@@ -476,7 +476,7 @@ BIT-backing members, isn't independently verified) cross-check comparing the fin
 count against the type's own declared `member_count`, which would have caught this immediately had
 it existed already (it correctly said `1` while 16 members were about to be returned).
 
-Verified: `Trimmer` now correctly returns exactly `[Saw_Pos (DINT, dimension=32)]`, matching the
+Verified: `Machine` now correctly returns exactly `[Cut_Pos (DINT, dimension=32)]`, matching the
 live Studio 5000 project exactly. Covered by
 `test_datatype_builder_excludes_deleted_member_with_stale_extended_record`
 (`test/test_elements_helpers.py`) — a synthetic comps DB reproducing the exact shape (a live
@@ -485,7 +485,7 @@ member's extended record + child row, plus a stale extended record whose only ma
 
 ## `object_id` is not always unique — a genuine 3-way collision crashed the whole load
 
-A different, real project (`BPM_TrimmerSorter_VAB_20260727.ACD`) failed to load entirely:
+A different, real project (`ProjectA_Variant_\1.ACD`) failed to load entirely:
 `IndexError: list index out of range` in `ControllerBuilder.build()`, at the line resolving
 `RxDataTypeCollection` (the controller's own list of DataTypes) — `results` was empty, meaning no
 child named `RxDataTypeCollection` was found under the controller at all, even though the string
@@ -510,7 +510,7 @@ collapses the *original* truncated-vs-full same-object case (same parent both ti
 `record_type`) while keeping genuinely different objects that happen to share a raw `object_id`
 apart, since they have different parents. Verified: the real project now loads successfully (102
 DataTypes, 12 Programs, 3664 tags, full whole-project `to_xml()` export with no errors) and
-`Trimmer` still correctly resolves to `[Saw_Pos, DINT, dim=32]` (unaffected by this fix). Covered
+`Machine` still correctly resolves to `[Cut_Pos, DINT, dim=32]` (unaffected by this fix). Covered
 by `test_dedupe_comps_records_keeps_unrelated_objects_sharing_an_object_id` and
 `test_dedupe_comps_records_still_collapses_truncated_duplicate_under_same_parent`
 (`test/test_database.py`).
@@ -628,7 +628,7 @@ directly rather than relying on `configure_logging(True)`'s deliberate no-op.
 
 ## Region Map format change (V38.02) — every routine's rungs/rung_ids came back empty
 
-A downstream agent reported a total regression on a real project (`BPM_TrimmerSorter_VAB_...ACD`,
+A downstream agent reported a total regression on a real project (`ProjectA_Variant_\1ACD`,
 re-saved from Studio 5000 multiple times in one session): **every single routine, in every
 program, returned `rungs == []` and `_rung_ids == []`** — not one routine anywhere had any rung
 data — while everything else (tags, UDTs, modules) parsed normally. The same file had parsed
@@ -720,8 +720,8 @@ forcefully.
 **Bonus finding from the same ground-truth sweep, unrelated to Region Map**: 15 of the 16
 mismatches found *before* the offset-7 fix (all with matching rung *counts*, only content
 differing) turned out to be a separate, pre-existing bug — `GSV(Module, ...)` instructions
-resolving to `__Map:VAB_SERVER_Bridge`/`__Map:FencePositioner1`/etc. instead of the real
-`VAB_SERVER_Bridge`/`FencePositioner1`. A `"__Map:"`-prefixed comps object is a distinct internal
+resolving to `__Map:Lib_SERVER_Bridge`/`__Map:GuidePositioner1`/etc. instead of the real
+`Lib_SERVER_Bridge`/`GuidePositioner1`. A `"__Map:"`-prefixed comps object is a distinct internal
 shadow entry for some devices/modules (confirmed: different `object_id`, different parent, from
 the real Module object of the same base name) that some raw `@HEX@` references in `SbRegion.Dat`
 point at instead of the real object — real Studio 5000 never emits the `"__Map:"` prefix itself.
@@ -742,7 +742,7 @@ a *different*, unrelated problem, not another Region Map parsing bug — and it'
 recoverable, not a dead end.
 
 **First, ruled out "V38.02 always drops entries"**: the user provided a *third* real save of the
-same project, from earlier the same day (`_OLD/BPM_TrimmerSorter_VAB_20260810.ACD`, 11:56am,
+same project, from earlier the same day (`_OLD/ProjectA_Variant_\1.ACD`, 11:56am,
 restored from a backup after two later same-day saves at 14:50 and 16:17 both exhibited the bug).
 This earlier file's own Region Map record independently satisfies the *pre-V38* invariant exactly
 (`78 + region_length == len(record)`, no fallback triggered) — **and its own
@@ -760,9 +760,9 @@ key off firmware version at all.
 same routines, some content already different by the later saves) found two *different* root
 causes for what looked like the same symptom:
 
-- `Fence_Axis_2_Ctrl`'s missing rung (`GSV(Module,FencePositioner2,Mode,Module_Servo2_Mode);`) —
+- `Guide_Axis_2_Ctrl`'s missing rung (`GSV(Module,GuidePositioner2,Mode,Module_Servo2_Mode);`) —
   **same exact `object_id`, same exact text**, genuinely present with a correct, live
-  `region_map` row in the 11:56am file (`parent_id` = `Fence_Axis_2_Ctrl`'s own object_id,
+  `region_map` row in the 11:56am file (`parent_id` = `Guide_Axis_2_Ctrl`'s own object_id,
   `unknown`/seq = 2, matching its real position). By the next save, that row is simply gone,
   even though nothing about the rung itself changed. This is real, reproducible **Region Map
   entry loss on an otherwise-untouched rung**, caused by whatever Studio operation rewrote the
@@ -780,7 +780,7 @@ entirely. Each 22-byte record already documented in `populate_regnlink()`'s own 
 `[0:4] owner_id, [4:8] own_id, [8:12] next_id, ...` directly gives `(routine_id, this_rung,
 next_rung_in_sequence)` — a completely separate, still-correct source for exactly the ownership
 question Region Map normally answers. Verified directly for both real cases (raw byte-scan of
-`RegnLink.Dat` for the rung's own `object_id` in the `own_id` slot): `Fence_Axis_2_Ctrl`'s record
+`RegnLink.Dat` for the rung's own `object_id` in the `own_id` slot): `Guide_Axis_2_Ctrl`'s record
 resolves `next_id` to `429377538`, confirmed via the independently-decoded `rungs` table to be the
 *exact* real next rung's text (`XIC(Test_Axis.0)...`, ground-truth rung 3); `R07_Lift_Skids`'s
 record resolves `next_id` to `1359329597`, confirmed to be its real next rung too
@@ -844,7 +844,7 @@ caller re-deriving "walk `project.controller...` and decide what to include" fro
   full. Scalar values (including a scalar struct's whole dict, e.g. a TIMER) are always returned
   in full -- pagination only applies to the outer list, mirroring the exact same "large container,
   not large scalar" distinction `diff_project()`'s own `_summarize_value_diff()` already draws for
-  the same underlying reason (a real project's `To_VABView_Bins[50]`/`LugTrm[200]`-style tags are
+  the same underlying reason (a real project's `To_Display_Bins[50]`/`ItemTrm[200]`-style tags are
   where this actually bites, not scalar tags).
 
 All four are pure read-only additions over the existing object model -- no new binary parsing, no
@@ -1006,7 +1006,7 @@ no new binary/XML format to trust:
    tag's context `<Tag>` element now carries the edit.
 4. Import in Studio; accept the overwrite prompt for the tag.
 
-**Real limitation, measured on the current project** (`BPM_TrimmerSorter_20260709.ACD`): a
+**Real limitation, measured on the current project** (`ProjectA_\1.ACD`): a
 sizeable fraction of tags are never referenced in any routine's ladder or ST text at all —
 **35% of controller-scope base tags, 59% of program-scope base tags** (measured by building the
 full set of identifier tokens across every routine's `rungs` + `_st_lines`, project-wide, and
@@ -1030,10 +1030,10 @@ both rounds found real, general, previously-undiscovered bugs, not edge cases sp
   `Test_Bit_DINT`, plus a warning on `Luci_NOBRD`. See "Initial-value decoding offset bugs" below
   for the full root-cause and fix of both (a genuine one-element-array collapsing to a scalar, and
   TIMER/COUNTER-style built-in structs losing their BIT-overlay status members).
-- **Round 2** (after fixing round 1): `Error creating 'Tag[@Name="Remote_TrimmerIO:0:I"]' (Invalid
+- **Round 2** (after fixing round 1): `Error creating 'Tag[@Name="Remote_ModuleIO:0:I"]' (Invalid
   name.)`. Root cause: an Alias tag referenced by the routine (`LngthLmt_16ft`) has
-  `AliasFor="Remote_TrimmerIO:0:I.Data.7"` — an I/O tag target. The existing alias-target
-  base-name resolution correctly identified `Remote_TrimmerIO:0:I` as "referenced," but
+  `AliasFor="Remote_ModuleIO:0:I.Data.7"` — an I/O tag target. The existing alias-target
+  base-name resolution correctly identified `Remote_ModuleIO:0:I` as "referenced," but
   `export_routine()` then rendered that literal I/O `Tag` object as its own `<Tag>` element.
   Fixed by filtering `controller_tags`/`program_tags` through the existing `Tag._l5x_exclude`
   rule (I/O tags never appear as standalone `<Tag>` elements in a real full-project export
@@ -1064,10 +1064,10 @@ across every Tag/DataType/Module/AddOnInstructionDefinition/Routine**:
    same routine, pulling in an unrelated tag as context.
 5. The same function wrongly matched a token immediately preceded by `"."` (Rockwell address
    syntax: `.` always introduces a MEMBER name, e.g. `Length_In` in
-   `ToTrim[Timing.Length_Lug].Length_In`, never a fresh tag reference) — a real, unrelated tag
+   `ToTrim[Timing.Length_Item].Length_In`, never a fresh tag reference) — a real, unrelated tag
    named `Length_In` got the same treatment.
 6. An Alias's own I/O-tag target needs its *owning Module(s)* referenced too (the rack
-   `Remote_TrimmerIO` AND the module occupying its slot 0, `Trimmer_Inputs`) — resolved via the
+   `Remote_ModuleIO` AND the module occupying its slot 0, `Module_Inputs`) — resolved via the
    same rack/slot rule already verified for direct rung references, just never fed the
    alias-resolved I/O tag names before.
 
@@ -1100,7 +1100,7 @@ Studio 5000, using the exact same code path with no special-casing required for 
 in the project.
 
 **Confirmed normal, not a gap**: Studio's own Import Routine comparison shows "tag exists in
-project only" for `IO042:I` and `Remote_TrimmerIO:0:I` (I/O tags backed by `AB:` module-defined
+project only" for `IO042:I` and `Remote_ModuleIO:0:I` (I/O tags backed by `AB:` module-defined
 datatypes) when importing our file — but the user independently confirmed Studio's own *native*
 export of `LS_Read` produces the **identical** message when imported back. This isn't something
 our exporter is missing; it's inherent to how Studio's own partial/context export mechanism
@@ -1174,7 +1174,7 @@ once an actual *import* (not just an export/shape comparison) was attempted:
 with a genuinely new rung instruction (referencing a controller-scope tag and two program-scope
 tags, one an array) into a real Studio 5000 project completed with zero errors.
 
-Verified against a **second**, more complex real routine (`Lug_Skip`: 6 rungs, a UDT array tag
+Verified against a **second**, more complex real routine (`Item_Skip`: 6 rungs, a UDT array tag
 `To_Skip[25]`, two Alias tags) by diffing against a real Studio 5000 export of the identical
 routine, unmodified — 0 remaining differences (attributes and children) across every element.
 This round found and fixed several more real gaps:
@@ -1196,7 +1196,7 @@ This round found and fixed several more real gaps:
     field used only for internal UDT decode offset calculations, and `L5xElement.to_xml()`
     auto-serializes any non-underscore field. Renamed to `_byte_offset`.
 11. **An Alias tag's target must also be included as its own context `<Tag>`** — a routine using
-    alias `Sort_Enc_Calibrated` (→ `HTV_ECal_SortPos`) needs the target tag's own full definition
+    alias `AliasTag` (→ `TargetTag`) needs the target tag's own full definition
     included too, even though the target's name never literally appears in the rung text (only
     the alias name does). Resolved iteratively in `export_routine()` (a target could itself be
     an alias) with the target name stripped of any trailing member/bit-index suffix.
@@ -1211,7 +1211,7 @@ exercised through `export_routine()` specifically yet (though the underlying `_l
 12. **UDT/AOI/Module/called-Routine dependency closure — SOLVED, verified exact against a real
     Studio "Export Routine".** The user clarified the intent directly: replicate what Studio's own
     routine export does, "including UDT, AOI, MODULES, Etc" as transitive dependencies. A real
-    export of `Motors/Main_Motors` (`BPM_TrimmerSorter_20260709.ACD`, obtained from the user) —
+    export of `Motors/Main_Motors` (`ProjectA_\1.ACD`, obtained from the user) —
     whose rungs call `AOI_RPMtoFPM(TestFPM,VFD_P_INTBL2:I.OutputFreq)`, reference
     `Local:12:I.Data.0`, and `JSR(Infeed_LandingTable,0)` — exercised every open question in one
     file. Diffing our generated output against it (element vocabulary, `Use=` values, AND full
@@ -1326,7 +1326,7 @@ this test fails without the fix, not just that it passes with it.
 
 ## `export_datatype()` — create/modify a UDT (now verified against real Studio 5000)
 
-Added per user request (concrete example: insert a new member in the middle of the real `Lug`
+Added per user request (concrete example: insert a new member in the middle of the real `Item`
 UDT). Same "native-import escape hatch" architecture as `export_routine()`: exports a single
 `DataType` (plus its transitive dependency closure via the already-existing `_resolve_type_closure()`)
 as a standalone partial L5X, for Studio 5000's own **"Import Data Type..."** command (right-click
@@ -1368,14 +1368,14 @@ the Data Types folder) — sidestepping `save_acd()`/raw `Comps.Dat` writing ent
 
 Found via a real Studio 5000 import rejection in the same session that confirmed `export_datatype()`
 itself works (previous section): add a new member to an existing `DataType` that already has live
-tag instances (e.g. a `Bin` UDT with 50 instances via a `To_VABView_Bins[50]` controller tag), then
+tag instances (e.g. a `Bin` UDT with 50 instances via a `To_Display_Bins[50]` controller tag), then
 — **in the same session, no reload** — `export_routine()` a routine whose logic references one of
-those existing instances (`To_VABView_Bins[i].NewMember...`). Studio rejected the import:
+those existing instances (`To_Display_Bins[i].NewMember...`). Studio rejected the import:
 
 ```
 Error: Failed to set the 'Data' property (Data type mismatch - the object's value does not
 match its data type.).
-    RSLogix5000Content/Controller/Tags/Tag[@Name="To_VABView_Bins"]/Data
+    RSLogix5000Content/Controller/Tags/Tag[@Name="To_Display_Bins"]/Data
 ```
 
 **Root cause**, confirmed by the downstream agent's own direct inspection of the exported XML
@@ -1402,7 +1402,7 @@ zero-fill a member missing from that dict instead of silently skipping it — vi
 matching each member's own dimension/type), **mirroring what Studio 5000 itself does natively**
 when a UDT member is added to a type with existing instances via its own editor (per the downstream
 agent's own stated expectation, matching real Studio behavior). Both `_udt_scalar_to_xml` (used for
-both scalar UDT tags and, per-element, array-of-UDT tags like `To_VABView_Bins[50]`) and
+both scalar UDT tags and, per-element, array-of-UDT tags like `To_Display_Bins[50]`) and
 `_l5k_udt_literal` (same recursion structure) share the one fix point — an array-of-struct tag needed
 no separate handling. Also incidentally hardens the same two functions against a member that decodes
 to a real Python `None` for an unrelated reason (`_decode_scalar_member` returns `None` for an
@@ -1434,7 +1434,7 @@ elsewhere in this file. Covered by `test_zero_value_for_member_handles_none_dime
 (`test/test_elements_helpers.py`) and `test_new_member_rejects_none_dimension` (`test/test_api.py`).
 
 Still not yet re-verified against a real Studio import of the exact originally-failing case (the
-user's own `Bin`/`Criteria_Qty`/`To_VABView_Bins` project) — structurally verified and unit-tested
+user's own `Bin`/`Criteria_Qty`/`To_Display_Bins` project) — structurally verified and unit-tested
 twice over now, not yet confirmed by an actual third live-Studio retry.
 
 **Third bug found on the SAME retry, once the `None`-dimension crash above was fixed on the caller's
@@ -1720,10 +1720,10 @@ independent real-Studio ground truth exists for this specific tag's own `Control
 "RESOLVED" note in "UDT total size must round up to a multiple of 4" below: the "array vs scalar"
 framing here was itself wrong; the real, general mechanism is `_tag_value_blob_offset()`.** After
 re-testing an
-`export_routine()` export following the `Trim_Decision`/`LugWrk` fixes above, Studio reported `Only
-ASCII characters are supported` on an unrelated tag (`LugTrm`) — chased down and fixed (see the
+`export_routine()` export following the `Trim_Decision`/`ItemWrk` fixes above, Studio reported `Only
+ASCII characters are supported` on an unrelated tag (`ItemTrm`) — chased down and fixed (see the
 STRING/latin-1 section below) — but while re-verifying the *other* tags swept into that same export
-as context, a completely different, far larger bug turned up: `Comm_From_VABView_Recipe_Status`
+as context, a completely different, far larger bug turned up: `Comm_From_Display_Recipe_Status`
 (a plain `DINT[40]` tag, no UDT involved at all) showed every decoded value as if multiplied by
 65536 versus the real Studio value (e.g. existing `3` → our `196608`, existing `192` → our
 `12582912`) in Studio's own **Tag Name Collision / Data Compare** dialog — the exact tell-tale
@@ -1747,7 +1747,7 @@ which this finding disproves.
 addition on the untested assumption that a deleted member's persisting footprint would affect an
 *array* element's stride the same way it affects a scalar struct member's trailing siblings
 (`_apply_dead_member_byte_corrections()`, which is unrelated and still correct). Verified wrong
-against a real 200-element array of the exact UDT this was found on (`Lug`, via tag `LugTrm`): by
+against a real 200-element array of the exact UDT this was found on (`Item`, via tag `ItemTrm`): by
 directly locating two known-consecutive elements' own leading field value in the raw data-table
 blob (searching for the literal 4-byte little-endian encoding of "158" and "159"), the true
 per-element stride is exactly 568 bytes — the *plain* `max(offset + size)` computation, with **no**
@@ -1756,8 +1756,8 @@ the scalar-sibling case remains correctly handled by the separate, already-verif
 `_apply_dead_member_byte_corrections()` pass, which was never affected by this reversion.
 
 **Verified end-to-end**: with both the array-offset split and the `_get_type_size()` reversion in
-place, `Trim_Decision`/`Fence_Decision` still match real Studio ground truth exactly (unaffected,
-since they're scalar), `LugTrm`'s array elements now show the correct incrementing sequence
+place, `Trim_Decision`/`Guide_Decision` still match real Studio ground truth exactly (unaffected,
+since they're scalar), `ItemTrm`'s array elements now show the correct incrementing sequence
 (158, 159, 160, ...) at the correct stride, and the full project-wide sweep of every primitive/BOOL
 array tag with real ground truth (369 tags) came back with **zero mismatches**, up from 273+14
 wrong. This is the single highest-impact bug found in this investigation — it silently corrupted
@@ -1781,8 +1781,8 @@ attribute naming that sibling in the exported L5X; Studio 5000's schema requires
 Import Routine with `Required property 'Target' was missing` if it's absent. This was originally
 resolved via a small enumerated "pattern" on the member's raw `0x68` value (0/1/0x800), each
 branch using a different resolution mechanism. **A downstream agent found this incomplete on a
-real UDT** (`LugWrk` in a real project): its 4 BIT members (`ActvtnArea`/`AcqstnArea`/`TrtmntArea`/
-`TrtmntAllwd`, overlaying hidden `ZZZZZZZZZZLugWrk9`) all had `val_68=0x9`, a value outside the
+real UDT** (`ItemWrk` in a real project): its 4 BIT members (`ActvtnArea`/`AcqstnArea`/`TrtmntArea`/
+`TrtmntAllwd`, overlaying hidden `ZZZZZZZZZZItemWrk9`) all had `val_68=0x9`, a value outside the
 enum, which fell into the code's "not a BIT sub-element, leave as plain BOOL" catch-all — so
 `export_routine()` emitted these as `<Member DataType="BOOL">` with no `Target=` at all, and
 Studio's Import Routine rejected the file. The agent traced the raw bytes far enough to identify
@@ -1792,19 +1792,19 @@ own `0x60`, including the true backing field's `0x60=640`), but didn't have real
 truth in hand to determine the *correct* fix.
 
 **Investigation, with the user then providing a real Studio 5000 export of the exact UDT as ground
-truth** (`LugWrk_DataType.L5X`, plus a whole-project L5X for broader verification) — the decisive
+truth** (`ItemWrk_DataType.L5X`, plus a whole-project L5X for broader verification) — the decisive
 resource for getting this right rather than guessing:
 
-1. Confirmed `LugWrk`'s 4 BIT members share their own `0x60` value (640) with the hidden backing
-   field (`ZZZZZZZZZZLugWrk9`, also `0x60=640`) — this is the SAME condition the code's existing
+1. Confirmed `ItemWrk`'s 4 BIT members share their own `0x60` value (640) with the hidden backing
+   field (`ZZZZZZZZZZItemWrk9`, also `0x60=640`) — this is the SAME condition the code's existing
    "Pattern 3" branch already checked (`offset60_to_name.get(own 0x60)`), just gated behind
    `val_68 == 1` specifically. Generalizing "Pattern 1"/"Pattern 3" into a single "not a BIT
    sub-element only if `0x68==0x800` and `0x6c==0xFFFFFFFF`; otherwise try `0x6c`-lookup then
-   own-`0x60`-lookup" fixed `LugWrk` and, cross-checked against the same ground truth file's
-   sibling `Lug` UDT (which the agent hadn't examined), ALSO fixed 8 more real BIT members there
+   own-`0x60`-lookup" fixed `ItemWrk` and, cross-checked against the same ground truth file's
+   sibling `Item` UDT (which the agent hadn't examined), ALSO fixed 8 more real BIT members there
    with yet more previously-unseen `val_68` values (0x2, 0x14) that had been silently misclassified
    as plain BOOL by the original code's catch-all `else` branch — not just left unresolved, actually
-   wrong. Neither `LugWrk` nor `Lug` mentioned anywhere in this repo before this session.
+   wrong. Neither `ItemWrk` nor `Item` mentioned anywhere in this repo before this session.
 2. **A separate, real bug found in the same pass**: `Member.to_xml()`'s generic attribute
    auto-serialization emitted `BitNumber="0"` on `Ons`, a plain `BOOL[32]` array member — because
    `member.bit_number` is set for every BOOL member internally (needed as a data-table decode hint
@@ -1822,8 +1822,8 @@ resource for getting this right rather than guessing:
    hidden backing fields (`ZZZZZZZZZZBin_Sequen1`/`ZZZZZZZZZZBin_Sequen10`, at `0x60=2`/`0x60=3`
    respectively). The lookup didn't fail — it returned a wrong-but-plausible name, which is worse
    than failing outright, and 3 more real UDTs in the same project turned up the identical
-   collision (`Product_Definition`, `Sorts`, `VAB_Data_Sorter_To_Scanner`). The ONE mechanism that
-   resolved every real case found correctly, including this collision — `LugWrk`, `Lug`, TIMER,
+   collision (`Product_Definition`, `Sorts`, `Lib_Data_Group_To_Scanner`). The ONE mechanism that
+   resolved every real case found correctly, including this collision — `ItemWrk`, `Item`, TIMER,
    COUNTER, and all four collision UDTs — is **declaration order**: a BIT-overlay member always
    immediately follows its own backing field, so the pre-existing `_fallback_target` (most-recent
    preceding hidden member, originally only used for one narrow `val_68==0` branch) is now tried
@@ -1855,12 +1855,12 @@ heuristic — cross-check against everything available before considering it don
 
 A real Studio 5000 import of an `export_routine()` output failed with `Failed to set the 'Data'
 property (Data type mismatch...)` at the line of a tag's `<Data Format="L5K">` element
-(`Trim_Decision`, `LugWrk`-typed). Traced to `_decode_single_udt_element`'s `depth` counter being
+(`Trim_Decision`, `ItemWrk`-typed). Traced to `_decode_single_udt_element`'s `depth` counter being
 incremented **twice** per real struct-nesting level: once where it calls `_decode_scalar_member(...,
 depth + 1, ...)`, and again inside `_decode_scalar_member`, which itself calls
 `_decode_single_udt_element(..., depth + 1)` before descending. This silently halved the usable
 nesting depth from the documented 3 levels (`_max_depth=3`) to effectively 1 — a real UDT only 2
-real levels deep (`LugWrk` → `Lug` → `LugErrorCode`, via `Trim_Decision.BfrLug.ErrorCd`) had its
+real levels deep (`ItemWrk` → `Item` → `ItemErrorCode`, via `Trim_Decision.BfrItem.ErrorCd`) had its
 innermost member (`ErrorCd`) decode to `{}` well within the intended limit. An empty dict for a
 struct-typed member renders as nothing at all in `<Data Format="Decorated">` (the whole
 `<StructureMember>` is silently dropped since `_udt_scalar_to_xml` only appends it `if inner:`,
@@ -1879,16 +1879,16 @@ levels of nesting must decode fully) and that the depth-limit safety net itself 
 real levels must still truncate the innermost to `{}`) — this had zero prior test coverage.
 
 **A second, separate discrepancy found on the same tag while verifying the fix above — SOLVED**:
-5 scalar members of `LugWrk` itself (`pntrTpStrt`/`pntrTpStp`/`pntrTpTrtmnt`/`pntrLug`/`pntrDrtn`,
-declared directly after the nested `BfrLug` (`Lug`-typed) member) decoded values shifted by exactly
+5 scalar members of `ItemWrk` itself (`pntrTpStrt`/`pntrTpStp`/`pntrTpTrtmnt`/`pntrItem`/`pntrDrtn`,
+declared directly after the nested `BfrItem` (`Item`-typed) member) decoded values shifted by exactly
 one `INT` (2 bytes) versus real Studio ground truth — confirmed by direct raw-byte inspection: the
 true values (`24,25,0,183,0`) sit at byte offsets 570/572/574/576/578, but each of these members'
 own *stored* `_byte_offset` (the raw ACD record's own `0x60` field) says 568/570/572/574/576 — 2
-bytes short. Ruled out several explanations before finding the real one: `Lug`'s own 133 members
+bytes short. Ruled out several explanations before finding the real one: `Item`'s own 133 members
 are individually self-consistent and 100% correct (the STRING member `Z5_Product_Name` at offset
 340 correctly gaps 88 bytes to the next member, matching `_STRING_SIZE`; the struct's own last
-member, `Trim_Decision`, a `DINT[10]`, is contiguous with its neighbors); `_get_type_size("LUG",
-...)` and `Lug`'s own declared total-size attribute (a real, separate stored field, value 568)
+member, `Trim_Decision`, a `DINT[10]`, is contiguous with its neighbors); `_get_type_size("ITEM",
+...)` and `Item`'s own declared total-size attribute (a real, separate stored field, value 568)
 both independently agree on 568; and — decisively — 568 is already aligned to 2, 4, *and* 8 bytes,
 so a generic "round the struct size up to alignment" rule is mathematically a no-op here and
 cannot explain needing 570 (ruling out a general alignment-padding theory the user separately
@@ -1897,7 +1897,7 @@ a `DINT` leaves a 1-byte gap — real and relevant to how *live* members get pos
 already handle correctly by trusting each live member's own stored offset — but that's a different
 mechanism from this specific gap).
 
-**Root cause**: `Lug`'s member collection has a **deleted member** — a real child comps row
+**Root cause**: `Item`'s member collection has a **deleted member** — a real child comps row
 (`Z1_Nominal_Width`, `record_type=512` vs `256` for a live member) with **no matching
 extended-record descriptor at all** (found by comparing the member-collection's child comps-row
 count, 134, against the DataType's own extended-record-derived member count, 133 — the mismatch
@@ -1908,7 +1908,7 @@ stored offset are both computed from *currently-visible* members only, blind to 
 physical footprint, while the real data table (frozen at allocation time) still reserves it. The
 user confirmed (having authored the deletion) that `Z1_Nominal_Width` was originally `DataType=
 "INT"` via an older Studio 5000 export of the same UDT from a sibling project
-(`Lug_DataType_Snider.L5X`) — exactly the missing 2 bytes.
+(`Item_DataType_Alt.L5X`) — exactly the missing 2 bytes.
 
 We cannot recover a dead member's original type from anything else available: its own comps row is
 mostly boilerplate template data (nearly byte-identical to a live member's own row past a short
@@ -1920,7 +1920,7 @@ the smallest non-BOOL primitive), logged via `log.warning()` so a wrong guess fo
 project's dead member is visible rather than silently corrupting values, stored on the owning
 `DataType` as `_dead_member_bytes` (`DataTypeBuilder.build()`).
 
-`pntrTpStrt` etc. are *scalar* (non-array) siblings of `BfrLug`, and a scalar struct-typed member
+`pntrTpStrt` etc. are *scalar* (non-array) siblings of `BfrItem`, and a scalar struct-typed member
 never consults `_get_type_size()` at all; its own (and every subsequent sibling's own) byte offset
 comes directly from Rockwell's stored per-member value, equally blind to the dead member's
 footprint. Fixed via `_apply_dead_member_byte_corrections()`, a post-processing pass run once every
@@ -1936,7 +1936,7 @@ full story: verified against a real 200-element array of this exact UDT that the
 stride is the plain `max(offset + size)` value with **no** dead-byte addition. `_get_type_size()`
 must never add `_dead_member_bytes`; only `_apply_dead_member_byte_corrections()` needs it.
 
-**Verified**: `Trim_Decision` and its sibling `Fence_Decision` (both `LugWrk`-typed) now match real
+**Verified**: `Trim_Decision` and its sibling `Guide_Decision` (both `ItemWrk`-typed) now match real
 Studio 5000 ground truth **exactly** — 170/170 leaf `Decorated` values identical, and the `L5K`
 literal byte-for-byte identical (736 chars, zero diff) — up from 5 wrong scalar values and a
 truncated `L5K` shape. Re-ran the full 99-`DataType` whole-project comparison (see the BIT-target
@@ -2001,7 +2001,7 @@ Regression tests: `test_l5k_real_literal_nan_and_infinity_do_not_crash`,
 ## STRING-family decode must use latin-1, never utf-8 (`_decode_string_family_value`)
 
 Found immediately after re-testing the `Trim_Decision` export fixes above against real Studio 5000:
-a *different* real tag (`LugTrm`, a `Lug[200]` array) failed import with `Only ASCII characters are
+a *different* real tag (`ItemTrm`, a `Item[200]` array) failed import with `Only ASCII characters are
 supported` on its `<Data Format="L5K">` element. Root cause: `_decode_string_family_value` decoded a
 STRING member's raw bytes with `raw.decode("utf-8", errors="replace")` — a Rockwell STRING is just a
 raw `SINT[]` byte array with no guarantee of valid UTF-8 content, and for element 114 of that array
@@ -2024,10 +2024,10 @@ so a latin-1-decoded accented character (or garbage byte) renders there as valid
 matching what real Studio would show; only the `L5K` text-literal format has the ASCII-only
 restriction.
 
-Verified: the same real project's `LugTrm`/`LugALL`/etc. tags no longer produce any non-ASCII
+Verified: the same real project's `ItemTrm`/`ItemALL`/etc. tags no longer produce any non-ASCII
 character in their `L5K` output (swept every controller-scope tag), while `Decorated` output still
 correctly contains the raw latin-1-decoded characters in CDATA (not stripped or escaped away) — and
-`Trim_Decision`/`Fence_Decision` (fixed earlier in this same investigation) still match real Studio
+`Trim_Decision`/`Guide_Decision` (fixed earlier in this same investigation) still match real Studio
 ground truth exactly, confirming this change didn't regress anything for tags without STRING content.
 Regression tests: `test_decode_string_family_value_uses_latin1_never_replacement_char`,
 `test_l5k_string_padded_escapes_non_ascii_bytes`, `test_l5k_string_padded_still_escapes_control_chars`.
@@ -2036,13 +2036,13 @@ Regression tests: `test_decode_string_family_value_uses_latin1_never_replacement
 ## pending dead-byte shift (`_apply_dead_member_byte_corrections`)
 
 Found via a fresh Studio 5000 "Tag Name Collision / Data Compare" dialog on a re-exported routine
-(same investigation as the fixes above): a plain `DINT[40]` tag (`Comm_From_VABView_Recipe_Status`)
+(same investigation as the fixes above): a plain `DINT[40]` tag (`Comm_From_Display_Recipe_Status`)
 showed every value multiplied by 65536 vs. the real Studio value, AND (after fixing that) a *scalar*
 UDT tag (`EncTrm`, type `Encoder`) showed the exact same 65536x pattern on several plain scalar
 members despite `Encoder` having zero orphaned members of its own. Two genuinely different bugs
 were found chasing the `Encoder` case, both confirmed **directly against Studio 5000's own UDT
 Properties dialog** (`Data Type Size` field — an authoritative value the user screenshotted for
-`Lug`, `Encoder`, and `LugWrk`), after seven other hypotheses (TIMER/COUNTER reference, array-of-
+`Item`, `Encoder`, and `ItemWrk`), after seven other hypotheses (TIMER/COUNTER reference, array-of-
 struct members, `DataType`-level `built_in`/`module_defined`/`string_family` flags, tag-level
 attributes, `record_format_version`/`cip_type`, object_id ordering) were tested and ruled out:
 
@@ -2053,13 +2053,13 @@ attributes, `record_format_version`/`cip_type`, object_id ordering) were tested 
    `Data Type Size` as **264** — later, the user explicitly confirmed this in general ("UDT can
    only have a multiple of 4 byte total size"), correcting an initial narrower guess of just
    "round to even" (264 happens to also be even, which is why the narrower guess wasn't immediately
-   caught). `Lug` (568) and `Timing` (144) are already multiples of 4, which is why testing only
+   caught). `Item` (568) and `Timing` (144) are already multiples of 4, which is why testing only
    those two earlier didn't surface this.
 2. **A BOOL array member can absorb part or all of a pending dead-byte shift via its own 4-byte
    alignment, so `_apply_dead_member_byte_corrections()` must not apply the shift flatly.** Found by
-   comparing `LugWrk`'s own computed size (650) against Studio's declared size for the *same* UDT
+   comparing `ItemWrk`'s own computed size (650) against Studio's declared size for the *same* UDT
    (**648**) — a 2-byte *overcorrection*, in the opposite direction from the original dead-member
-   bug. Root cause: `LugWrk`'s trailing `Ons` (`BOOL[32]`, 4-byte aligned since it's bit-packed into
+   bug. Root cause: `ItemWrk`'s trailing `Ons` (`BOOL[32]`, 4-byte aligned since it's bit-packed into
    DINT-sized words — the same rule `_get_type_size()` already uses for BOOL-array *sizing*) had its
    own stored offset already correctly positioned by Rockwell's own alignment padding (which
    naturally absorbs a smaller gap left by the preceding dead-member correction); blindly adding the
@@ -2071,14 +2071,14 @@ attributes, `record_format_version`/`cip_type`, object_id ordering) were tested 
    carries forward to subsequent members. Also fixed a related latent bug this exposed: a scalar
    struct-typed member's own contribution to the running "true end" tracker didn't include its
    nested type's own dead bytes, which would have mattered if a BOOL array followed such a member
-   with nothing in between (not exercised by `LugWrk`'s own shape, but fixed since found).
+   with nothing in between (not exercised by `ItemWrk`'s own shape, but fixed since found).
 
-**Verified**: `Lug` (568), `Encoder` (264), and `LugWrk` (648) computed sizes now all match Studio
+**Verified**: `Item` (568), `Encoder` (264), and `ItemWrk` (648) computed sizes now all match Studio
 5000's own declared "Data Type Size" for the same three real UDTs exactly. Re-ran the full
 99-`DataType` whole-project comparison and the 369-tag array sweep (both established earlier in
 this investigation): still zero mismatches for both, confirming these two fixes are a no-op for
 every UDT that doesn't need them (the overwhelming majority — no dead members, no BOOL array
-immediately following one). `Trim_Decision`/`Fence_Decision`'s `L5K` literal re-verified
+immediately following one). `Trim_Decision`/`Guide_Decision`'s `L5K` literal re-verified
 byte-for-byte identical to real Studio ground truth after this change. New regression test:
 `test_apply_dead_member_byte_corrections_bool_array_absorbs_shift_via_alignment`.
 
@@ -2087,12 +2087,12 @@ section's own text (and the commit message that introduced it) explicitly saying
 The real code was `return max_end + (max_end % 2)` — **round to even**, the exact narrower guess
 this section says was corrected. Nobody caught it because the one real-world case used to verify it
 (`Encoder`, 263 → 264) is ambiguous: 264 is both the next even number *and* the next multiple of 4
-above 263, so it can't distinguish the two rules — `Lug`/`LugWrk` were already multiples of 4 going
-in, so they couldn't distinguish it either. Surfaced by a real project (`FenceSkid`, members summing
-to 13 bytes, used as an array-of-struct's own element type via `FenceGate.Skid[2]`): even-rounding
+above 263, so it can't distinguish the two rules — `Item`/`ItemWrk` were already multiples of 4 going
+in, so they couldn't distinguish it either. Surfaced by a real project (`GuideSkid`, members summing
+to 13 bytes, used as an array-of-struct's own element type via `GuideGate.Skid[2]`): even-rounding
 gave 14 instead of the correct 16, a 2-byte-too-small size that — because this function's return
 value doubles as an **array element's stride** wherever the same struct type is used as an array —
-silently shifted every field of `FenceGate[1]` and `FenceGate[2]` (every element beyond index 0) by
+silently shifted every field of `GuideGate[1]` and `GuideGate[2]` (every element beyond index 0) by
 one member position, confirmed via a real Studio 5000 "Tag Name Collision" dialog. Fixed for real
 this time: `return -(-max_end // 4) * 4`. New regression test that actually distinguishes the two
 rules (13 bytes → 16, not 14):
@@ -2106,7 +2106,7 @@ was also used as an array element type, which is the exact combination needed to
 **RESOLVED (was "still open" above) — the whole "some tags need +2" mystery, definitively.** The
 `0x1A2`/`0x1A2 + 2` split described throughout this section and "Initial-value decoding offset
 bugs" below was **never actually about scalar-vs-array, or about which UDT type is involved** —
-every one of those correlations (array-vs-scalar, `Lug`/`LugWrk`-vs-everything-else) was
+every one of those correlations (array-vs-scalar, `Item`/`ItemWrk`-vs-everything-else) was
 coincidental to the specific projects tested. The real mechanism, found by finally parsing the
 tag's `data_table_instance` comps record as the ordinary structured `RxGeneric` record it actually
 is instead of guessing an absolute byte offset into it:
@@ -2132,11 +2132,11 @@ replacing the old fixed-constant/`is_array`-conditional guess entirely in both
 `_read_tag_initial_value` and `_decode_udt_initial_value`.
 
 **A second, compounding bug was found and fixed in the same investigation**: with the above fix
-alone, a real, *populated* `Trim_Decision` tag (`LugWrk`-typed; the user provided a live Studio
+alone, a real, *populated* `Trim_Decision` tag (`ItemWrk`-typed; the user provided a live Studio
 5000 screenshot of its Monitor tab) still decoded 5 populated fields wrong
-(`pntrTpStrt`/`pntrTpStp`/`pntrLug`/`Wrk[4]`) — because `_apply_dead_member_byte_corrections`
+(`pntrTpStrt`/`pntrTpStp`/`pntrItem`/`Wrk[4]`) — because `_apply_dead_member_byte_corrections`
 (see "Nested-UDT decode recursion-depth double-increment" below) was *also* adding a +2 shift to
-every `LugWrk` member following `BfrLug` (`Lug`-typed, which has one deleted/orphaned member),
+every `ItemWrk` member following `BfrItem` (`Item`-typed, which has one deleted/orphaned member),
 double-counting a correction that the fix above already fully accounts for. The earlier "verified
 exact, 170/170 leaf values" claim for this exact tag was made against an **all-zero/unpopulated**
 instance, which cannot distinguish a correct offset from one that's off by 2 — this is why a real,
@@ -2149,9 +2149,9 @@ diagnostic that a type has an orphaned member, but no longer feeds into any byte
 anywhere.
 
 Verified end-to-end against the real project: `EncTrm.PlssQty=256`, `Trim_Decision.pntrTpStrt=24`/
-`pntrTpStp=25`/`pntrLug=183`/`Wrk=[0,0,0,0,32790,0,0,0,0,0]` (all matching the user's live Studio
-5000 screenshot exactly), `LugTrm[0].No=158`/`Year=2026`, `Comm_From_VABView_Recipe_Status`'s first
-10 values — and, separately, the fresh V32 test project's `TestDintArray`/`TestLug`/`ZZTest1` all
+`pntrTpStp=25`/`pntrItem=183`/`Wrk=[0,0,0,0,32790,0,0,0,0,0]` (all matching the user's live Studio
+5000 screenshot exactly), `ItemTrm[0].No=158`/`Year=2026`, `Comm_From_Display_Recipe_Status`'s first
+10 values — and, separately, the fresh V32 test project's `TestDintArray`/`TestItem`/`ZZTest1` all
 still decode correctly (proving the fix generalizes rather than just re-fitting the V38 project).
 A full whole-project `to_xml()` export of the real project also completes without error. Full test
 suite: 101 passed, 2 skipped (up from 97/2, after rewriting the tests that had encoded the old,
@@ -2202,7 +2202,7 @@ a file real Studio 5000 accepts.** Two separate open questions remain, neither r
 ## ACD write-back: what a real Studio 5000 save/edit actually writes (three-way diff)
 
 Reverse-engineered from three sibling saves of the same large real project (in
-`...\PLC_Claude_Code\Bethel_Planer\source\`): `BPM_TrimmerSorter_20260707.ACD` (original),
+`...\<projects>\source\`): `ProjectA_\1.ACD` (original),
 `..._STUDIO_NOOP.ACD` (opened in Studio, saved unmodified), `..._STUDIO_EDITED.ACD` (opened,
 one edit, saved). `Version.Log` (plain text, one `"...: Saved - V32.04"` line per save)
 revealed the EDITED save actually happened *before* the NOOP save — both are independent
@@ -2272,13 +2272,13 @@ with consistent cross-file invariants.
   `FileInfo.Dat`: the 32-byte digest at [2:34] differs on every save (as expected).
 
 **Finding 3 — experiment files for the FileInfo-enforcement question** (built with this
-library from the NOOP baseline, in `...\Bethel_Planer\source\WriteBack_Tests\`; all three
+library from the NOOP baseline, in `...\<projects>\source\WriteBack_Tests\`; all three
 verified to re-parse correctly with our own reader; none has a valid FileInfo digest):
 - `EXP0_deadrecord_byte.ACD` — one byte inside a *dead* Comps record's leftover text
   (`Test3dudt`→`Xest3dudt`); semantically invisible. If Studio opens it → the FileInfo
   checksum is **not** enforced on open (nothing else can be blamed).
 - `EXPA_comment_letter.ACD` — one letter changed in place, same length, in a live rung
-  comment (`VAB_MainProgram/R02_Flash` rung 3: `Bit flash X/5`→`Bat flash X/5`). If it opens
+  comment (`Lib_MainProgram/R02_Flash` rung 3: `Bit flash X/5`→`Bat flash X/5`). If it opens
   AND shows "Bat" → same-length in-place `Comments.Dat` edits are viable end-to-end.
 - `EXPB_rung_append_ote.ACD` — the same rung edit Studio itself made, but via our
   `patch_rungs()` (in-place, length-changing), deliberately leaving `SbRegion.Idx` offsets,
@@ -2335,7 +2335,7 @@ Outcome of any Studio re-test after re-signing not yet recorded — update here 
 ## Comparing I/O addresses across two projects (`find_io_addresses`/`diff_io_addresses`)
 
 Added after a downstream LLM session, asked to find I/O address changes between two ACDs (two
-saves of the same project, and separately a "mill" vs "VAB" variant), hand-rolled a regex that hit
+saves of the same project, and separately a "variant A" vs "variant B"), hand-rolled a regex that hit
 a `re.error: unbalanced parenthesis`, then an `IndexError` from zipping two routines' rungs by
 index once it worked — routines routinely have a different rung count between two otherwise-
 similar projects/saves, so index-based comparison is fundamentally the wrong approach, not just a
@@ -2345,9 +2345,9 @@ bug to patch around.
 reinvent the tokenizer:
 - `find_io_addresses(text) -> List[str]`: extracts every I/O-style address from one rung/ST-line
   of text (`"IO024:I.Data[0].13"`, `"Remote_GraderConsole:3:I.Pt13.Data"`,
-  `"Local:10:I.Data.11"`, `"Sorter_VFD:I.DriveStatus_Active"`). A real I/O address always contains
+  `"Local:10:I.Data.11"`, `"Group_VFD:I.DriveStatus_Active"`). A real I/O address always contains
   `":"` (reserved by Rockwell's own tag-naming rules for module addressing), so this never
-  collides with a plain UDT member path like `"M304_Sorter_Lug_Chain.VFD.Running"` — verified
+  collides with a plain UDT member path like `"M304_Group_Item_Chain.VFD.Running"` — verified
   against real examples pulled from an actual project-vs-project diff (see the regex `_IO_ADDRESS_RE`:
   base name, optional `:slot`, required `:Type`, then a repeating `.Member`/`.bit`/`[idx,...]` chain).
 - `io_addresses_by_routine(project) -> Dict[(program_name, routine_name), List[str]]`: every
@@ -2358,10 +2358,10 @@ reinvent the tokenizer:
   address diff between two projects — only routines with an actual difference are included. A
   routine unique to one side still gets an entry (everything shows as fully added/removed).
 
-Verified end-to-end against the real `BPM_TrimmerSorter_20260713.ACD` /
-`BPM_TrimmerSorter_VAB_20260713.ACD` pair (`Bethel_Planer_20260713_Compare`): 64 routines reported
-with real, sensible I/O address differences (e.g. `Advance`'s `Sorter_VFD:I.DriveStatus_Active`/
-`Sorter_VFD:I.OutputFreq` present only in the mill project), with zero crashes despite routines
+Verified end-to-end against the real `ProjectA_\1.ACD` /
+`ProjectA_Variant_\1.ACD` pair (`<projects>_Compare`): 64 routines reported
+with real, sensible I/O address differences (e.g. `Advance`'s `Group_VFD:I.DriveStatus_Active`/
+`Group_VFD:I.OutputFreq` present only in one of the two projects), with zero crashes despite routines
 differing in rung count between the two files — the exact scenario that broke the ad hoc script.
 
 **Follow-up gap, found immediately after shipping the above**: the user reported their downstream
@@ -2391,8 +2391,8 @@ steers away from itself, not just describes what it does.
 **Second follow-up, found the very next time a downstream LLM actually used `diff_project()` on a
 real large project pair**: it technically worked, but the "tags" section dumped every changed
 tag's FULL old/new `_initial_value` inline — for a UDT array tag that's a list of dozens of
-per-element dicts, so one real comparison (`BPM_TrimmerSorter_20260713.ACD` vs
-`BPM_TrimmerSorter_VAB_20260713.ACD`, 1601 changed tags) produced an unreadable wall of raw numeric
+per-element dicts, so one real comparison (`ProjectA_\1.ACD` vs
+`ProjectA_Variant_\1.ACD`, 1601 changed tags) produced an unreadable wall of raw numeric
 noise that overflowed the LLM's context before it could even start summarizing. `_diff_tags()` now
 runs each tag's `"value"` entry through `_summarize_value_diff()`: values under 200 chars of
 `repr()` are still shown in full (`{"old": ..., "new": ...}`), but a large list is reduced to
@@ -2403,7 +2403,7 @@ Verified against the same real project pair: total `repr()` size of the whole di
 "too large to read" to ~468KB (290 of 1018 changed-value tags actually needed summarizing; the
 rest were small scalars shown in full) — the routines/tags sections can still legitimately be
 large for two *genuinely very different* projects (this pair is a mill vs. a substantially
-different VAB variant, not two saves of the same logic), so don't expect `diff_project()` output
+different variant, not two saves of the same logic), so don't expect `diff_project()` output
 to always be small; the fix targets the *per-value* blowup, not the *aggregate* size when the
 underlying projects really do differ everywhere.
 
@@ -2639,7 +2639,7 @@ feedback rather than waiting for it to surface as a bug report. Got three concre
    `ExportL5x.__post_init__` and `open_project_db()`, called unconditionally at the very top of the
    latter, before any rebuild-or-reuse decision is even made).
 3. **A new `acd.db` file — and its own subfolder, named after the ACD stem — appears directly in the
-   project's own working directory** (e.g. `source/BPM_TrimmerSorter_VAB_20260813/acd.db`), not a
+   project's own working directory** (e.g. `source/ProjectA_Variant_\1/acd.db`), not a
    temp dir. Confirmed as-designed, not a bug: this is the literal persistence mechanism the whole
    feature exists to provide (see "Persistent project DB" above) — `ExportL5x` already had this exact
    default-location behavior for any direct call without an explicit `temp_dir`, `db_*`/
@@ -3005,7 +3005,7 @@ identical symptom (commits cleanly, only a real Studio import catches it).
   `data_type.members` (mutated directly, same pattern as `new_member()`'s own documented "insert the
   result yourself" convention) named `"Z"*10 + data_type.name[:10] + <next unused sequence number>` —
   mirroring the exact naming convention already observed and documented on real UDTs elsewhere in this
-  file (`ZZZZZZZZZZLugWrk9`, `ZZZZZZZZZZBin_Sequen1`/`...10`) as closely as possible. Deliberately
+  file (`ZZZZZZZZZZItemWrk9`, `ZZZZZZZZZZBin_Sequen1`/`...10`) as closely as possible. Deliberately
   never repurposes a hidden member that ISN'T already backing a real BIT member — there's no way to
   tell from the object model alone whether an arbitrary hidden field is genuinely free bit storage or
   something else entirely, so only a member with a verifiable BIT-backing role is ever treated as
@@ -3605,10 +3605,10 @@ repro: two AOIs, both with a `"Logic"` routine, disambiguated via `aoi_name=` in
 
 ### `to_controller()` returned STALE Parameters/LocalTags for an AOI whose routine content was fresh
 
-The very next real report, from the very same real AOI (`Lug_Advance`), after the `aoi_name=` fix
+The very next real report, from the very same real AOI (`Item_Advance`), after the `aoi_name=` fix
 above unblocked the naming/routine-disambiguation problem: `db_get_routine(acd_path, "Logic",
-aoi_name="Lug_Advance")` and `db_list_routines()` both correctly showed the CURRENT routine body (a
-74-line ST rewrite, several `db_new_aoi("Lug_Advance", ...)` recreate-cycles later), but
+aoi_name="Item_Advance")` and `db_list_routines()` both correctly showed the CURRENT routine body (a
+74-line ST rewrite, several `db_new_aoi("Item_Advance", ...)` recreate-cycles later), but
 `db_to_controller(acd_path).controller.aois` — and therefore `db_export_aoi()`, which uses it
 internally — returned a completely different, OLDER `Parameters`/`LocalTags` shape for that same AOI
 (a scalar `AdvTP` with `Required="true"`, `LocalTags` including members that don't exist in the
@@ -3620,22 +3620,22 @@ clue rather than a red herring: `aoi.local_tags` also included a hex-placeholder
 (`$...$`) that was never created by any `db_new_aoi_local_tag()` call.
 
 **Root cause, confirmed directly**: the reporting agent had, by this point in the same session,
-actually completed a real Studio 5000 import of an earlier `Lug_Advance.L5X` (see the `aoi_name=`
+actually completed a real Studio 5000 import of an earlier `Item_Advance.L5X` (see the `aoi_name=`
 section above — that's what surfaced the `"Invalid name"` rejection in the first place; a later retry,
 after renaming the routine to `"Logic"`, evidently succeeded) and the project had been re-saved from
 Studio. On the NEXT `open_project_db()` call, the changed mtime triggered `rebuild=True` — which,
 correctly per `_load_aois()`'s own documented v1 scope, means `ControllerBuilder`'s fresh decode of
-the real ACD NOW includes a real, Studio-authored `Lug_Advance` AOI (the hex-placeholder LocalTag is
+the real ACD NOW includes a real, Studio-authored `Item_Advance` AOI (the hex-placeholder LocalTag is
 exactly the kind of real, ACD-decoded artifact this codebase has documented elsewhere — see the
 `"__Map:"`/hex-named-connection sections above — never something a synthetic `proj_aois` row would
-ever contain). Meanwhile the user kept iterating on `Lug_Advance` through `db_new_aoi_parameter()`/
+ever contain). Meanwhile the user kept iterating on `Item_Advance` through `db_new_aoi_parameter()`/
 `db_new_aoi_local_tag()`, which (correctly, per `new_aoi()`'s own v1 scope: `db_new_aoi()` never
 checks against real project AOI names) created a SEPARATE, still-fresh `proj_aois` row under the
 identical name. `to_controller()` then did `controller.aois = controller.aois + self._load_aois()` —
 literally concatenating both same-named objects into one list, real-decoded first, `proj_aois`-sourced
 second. `ProjectDB.export_aoi()`'s own lookup (`next(a for a in ... aois if a.name.upper() ==
 aoi_name.upper())`) — and the reporting agent's own diagnostic script's `[a for a in ctrl.aois if
-a.name == "Lug_Advance"][0]` — both pick the FIRST match, i.e. the stale, real one, never reaching the
+a.name == "Item_Advance"][0]` — both pick the FIRST match, i.e. the stale, real one, never reaching the
 fresh one appended right after it.
 
 **Fixed** in `to_controller()` (`acd/l5x/project_db.py`): before appending, any real,
@@ -3663,12 +3663,12 @@ confirming the rendered L5X reflects the fresh parameter, not the real fixture A
 
 ### AOI `Input`/`Output` parameters can never be arrays — only `InOut` can
 
-The next real Studio 5000 import attempt on the same real AOI (`Lug_Advance`, now past the
+The next real Studio 5000 import attempt on the same real AOI (`Item_Advance`, now past the
 stale-parameter fix above) failed on a different, previously-unencoded Rockwell constraint:
 ```
 Error: Line 22: Invalid array. Input or output parameter must be of supported elementary data
 type with no dimensions.
-    RSLogix5000Content/Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="Lug_Advance"]/Parameters/Parameter[@Name="StaticTP"]
+    RSLogix5000Content/Controller/AddOnInstructionDefinitions/AddOnInstructionDefinition[@Name="Item_Advance"]/Parameters/Parameter[@Name="StaticTP"]
 ```
 An AOI parameter declared `Usage="Input"`/`"Output"` (passed by value/copied) may ONLY be a scalar
 elementary type — Rockwell rejects an array outright, unlike `Usage="InOut"` (passed by reference),
@@ -3774,7 +3774,7 @@ report the same line counts for every routine) — `test/test_project_db.py`.
 
 ## `export_routine()` couldn't resolve an instance tag typed as a brand-new (not-yet-real) AOI
 
-A real report, immediately following the `Lug_Advance`/`Value_To_Str` AOI work above: converting a
+A real report, immediately following the `Item_Advance`/`Value_To_Str` AOI work above: converting a
 6-line ST subroutine into a reusable AOI, then rewiring its 4 call sites into an existing routine
 (`R11_Printer`) in one `db_transaction()`, verified correct via routine-content readback -- but
 `db_export_routine()` for `R11_Printer` failed validation outright, even though `db_export_aoi()` for
@@ -3783,7 +3783,7 @@ report itself correctly diagnosed the shape of the bug from the error message al
 'MyInstance': type 'Value_To_Str' does not resolve to ... most likely a stale/incomplete
 data_types_map (see _sync_data_types_map()) rather than a genuinely unknown type"` -- and confirmed it
 was specific to "AOI exists only in `proj_aois`, not yet real" by checking that a routine referencing
-an instance of `Lug_Advance` (a REAL, already-imported AOI from earlier in the same session) exported
+an instance of `Item_Advance` (a REAL, already-imported AOI from earlier in the same session) exported
 fine through the exact same code path.
 
 **Root cause, confirmed exactly as the report's own diagnosis suggested**: `_sync_data_types_map()`
@@ -3902,7 +3902,7 @@ in the still-not-yet-real `Value_To_Str` AOI to fix that constraint):
 ```
 Error: Line 644: Failed to set the 'Data' property (Data type mismatch - the object's value does
 not match its data type.).
-    RSLogix5000Content/Controller/Programs/Program[@Name="VAB_Trim_And_Sort"]/Tags/Tag[@Name="Printer_Thick_V2S"]/Data
+    RSLogix5000Content/Controller/Programs/Program[@Name="Lib_Trim_And_Sort"]/Tags/Tag[@Name="Printer_Thick_V2S"]/Data
 ```
 `Printer_Thick_V2S` is one of the routine's own context instance tags of `Value_To_Str` (a
 controller-scope tag typed as the AOI, per the "static config on the instance tag" design described in
@@ -3957,7 +3957,7 @@ AOI included only as `Use="Context"`). That failed:
 ```
 Error: Line 644: Failed to set the 'Data' property (Data type mismatch - the object's value does
 not match its data type.).
-    RSLogix5000Content/Controller/Programs/Program[@Name="VAB_Trim_And_Sort"]/Tags/Tag[@Name="Printer_Thick_V2S"]/Data
+    RSLogix5000Content/Controller/Programs/Program[@Name="Lib_Trim_And_Sort"]/Tags/Tag[@Name="Printer_Thick_V2S"]/Data
 ```
 Root cause, confirmed by inspecting the actual rejected file and the project's own `acd.db` directly
 (not guessed): `R11_Printer.L5X` had been generated *before* the AOI import, from a project state
@@ -4033,7 +4033,7 @@ inside the instance tag's own element, while the AOI's own `<Parameters>` defini
 Added after a direct user question ("how hard would it be to export a whole program with multiple
 routines?") followed immediately by the user supplying real, decisive ground truth: a genuine Studio
 5000 "Export Program" output (`Motors_Program.L5X`, a real 52-routine production program from the same
-Bethel_Planer project used throughout this file's history). Unlike `export_routine()` (which took
+real project used throughout this file's history). Unlike `export_routine()` (which took
 several real-import rounds of trial and error to get right — see "Partial/context L5X exports" above),
 having the real wrapper shape in hand up front meant this could be calibrated correctly from the start
 rather than guessed.
@@ -4085,7 +4085,7 @@ that this is a plain `parent_id` relationship in `Comps.Dat`, the same mechanism
 this codebase for object hierarchy — was checked directly against the real source ACD (the exact same
 project) and **disproven**: no comps row named `Motor_Sequence` has `Motors`' own `object_id` as its
 `parent_id`; in fact no comps row named exactly `Motor_Sequence` exists in the current project at all (a
-*different*, unrelated top-level program `VAB_Motor_Sequence` does — the real export was very likely
+*different*, unrelated top-level program `Lib_Motor_Sequence` does — the real export was very likely
 taken at a moment shortly before a rename, in an actively-edited project). Rather than guess a mechanism
 real data just disproved, `export_program()` does not attempt to detect or emit `<ChildPrograms>` at
 all — documented as a known, explicit gap (in both the function's own docstring and `acd/__init__.py`'s
@@ -4141,7 +4141,7 @@ against the real, un-imported definition, on a copy project -- never risked agai
 
 **Root cause, confirmed directly against the real project**: `AoiBuilder.build()`'s query for an AOI's
 own Parameters/LocalTags (`RxTagCollection` children) used `ORDER BY seq_number` as its only ordering.
-Decoding the real, reported AOI (`VAB_PowerFlex_753`, 17 parameters) directly -- via a plain, read-only
+Decoding the real, reported AOI (`Lib_PowerFlex_753`, 17 parameters) directly -- via a plain, read-only
 `ExportL5x()` call against a throwaway scratch `_temp_dir` (never touching the project's own persistent
 `acd.db`, learned the hard way earlier this same session, see "A real, avoidable mistake" under
 `export_program()` above) -- found `seq_number` was IDENTICAL (a constant value) for 16 of its 19
@@ -4171,7 +4171,7 @@ walks the SORTED list to build `parameters`/`local_tags`, instead of trusting th
 seq_number` result order directly. `seq_number` is still used in the SQL query as that same deterministic
 tiebreaker input's own initial ordering, not removed outright.
 
-**Verified**: re-decoding the real `VAB_PowerFlex_753` AOI (same read-only, scratch-`_temp_dir` method)
+**Verified**: re-decoding the real `Lib_PowerFlex_753` AOI (same read-only, scratch-`_temp_dir` method)
 after the fix reproduces the user's own reported CORRECT order exactly, all 17 parameters, zero
 differences. Also confirmed via `export_routine()`/`export_aoi()`'s underlying mechanism: since all three
 (`export_routine()`, `export_aoi()`, `export_program()`) render an AOI's `<Parameters>` via the same
@@ -4192,7 +4192,7 @@ current display order. No evidence either way has been found yet; revisit if a f
 KNOWN, confirmed manual reorder disagrees with this fix's output.
 
 **UPDATE — the caveat came true, and the real order source is now decoded.** The SDK comparison of
-`VAB_SQL.ACD` found `VAB_Unicode_To_ASCII_STRING`, whose parameters had been reordered after creation:
+`ProjectB.ACD` found `Lib_Unicode_To_ASCII_STRING`, whose parameters had been reordered after creation:
 - Studio: `EnableIn, EnableOut, EN, DN, ER, Source, Dest`.
 - Our member_ref order: `EnableIn, EnableOut, Source, Dest, ER, EN, DN`.
 
@@ -4220,34 +4220,34 @@ Found via a real, high-severity downstream report: `MainRoutineName` was complet
 
 **The pre-existing code was never actually correct**: `ProgramBuilder.build()` read a raw routine `object_id` from `ext[0x12D]` on the Program's own comps record. Checked directly against a real project: `0x12D` was NEVER present in any Program's parsed extended records at all (only `0x1` ever parses; `RxGeneric`'s own "always leaves the last declared attribute unparsed" quirk, documented elsewhere in this file, meant a second attribute existed but decoded to `0x67` with a value pointing at an unrelated `$hex$`-placeholder object, not `0x12D` and not the main routine). This code had apparently never been verified against real ground truth.
 
-**Investigation dead ends, ruled out with real evidence before finding the real mechanism** (each one exhaustively checked, not just assumed): no raw 4-byte object_id pointer to ANY child routine anywhere in the Program's own 4304-byte comps record (brute-force scanned every offset); nothing in the `RxRoutineCollection` child object's own record (a minimal 78-byte stub, too short to carry anything); no `nameless`-table entry for the Program object; no discriminating byte anywhere in a routine's own extended-record data when diffing the real `Main` routine against 3 confirmed non-main routines in the same program; and a "just guess the routine literally named `Main`" fallback was separately disproven outright -- 6 of the project's 13 real programs have no routine named `Main` at all (their real main routines are named things like `PowerUp`, `Trimmer_LS`, `Main_Motors`).
+**Investigation dead ends, ruled out with real evidence before finding the real mechanism** (each one exhaustively checked, not just assumed): no raw 4-byte object_id pointer to ANY child routine anywhere in the Program's own 4304-byte comps record (brute-force scanned every offset); nothing in the `RxRoutineCollection` child object's own record (a minimal 78-byte stub, too short to carry anything); no `nameless`-table entry for the Program object; no discriminating byte anywhere in a routine's own extended-record data when diffing the real `Main` routine against 3 confirmed non-main routines in the same program; and a "just guess the routine literally named `Main`" fallback was separately disproven outright -- 6 of the project's 13 real programs have no routine named `Main` at all (their real main routines are named things like `PowerUp`, `Station_LS`, `Main_Motors`).
 
-**The real mechanism, found via a live before/after diff**: the user reassigned one program's (`VAB_Motors`) Main Routine designation in Studio 5000 itself, from `Main` to a different, non-`Main`-named routine (`Mxxx_MCC_Routine`), saved, and supplied both the before and after `.ACD` plus a fresh native "Export Program" of each. Diffing the Program's own raw comps record between the two saves -- an isolated, single-change edit, the same "noop vs. edit" technique already used successfully elsewhere in this file -- found **exactly 2 bytes differed**. Those 2 bytes sit inside `ext[0x01]` (the same blob already used for the `Disabled` flag) at a fixed position relative to the END of the blob: `len(ext01) - 8`, a u16 value. This value is **not the routine's own `object_id`** -- it's a small "local reference number" that separately, ALSO appears at raw offset 16 of the designated routine's own comps record. Resolving `MainRoutineName` means reading this u16 from the Program's footer, then scanning the Program's own `RxRoutineCollection` children for the one whose own record has this same u16 at offset 16.
+**The real mechanism, found via a live before/after diff**: the user reassigned one program's (`Lib_Motors`) Main Routine designation in Studio 5000 itself, from `Main` to a different, non-`Main`-named routine (`Mxxx_MCC_Routine`), saved, and supplied both the before and after `.ACD` plus a fresh native "Export Program" of each. Diffing the Program's own raw comps record between the two saves -- an isolated, single-change edit, the same "noop vs. edit" technique already used successfully elsewhere in this file -- found **exactly 2 bytes differed**. Those 2 bytes sit inside `ext[0x01]` (the same blob already used for the `Disabled` flag) at a fixed position relative to the END of the blob: `len(ext01) - 8`, a u16 value. This value is **not the routine's own `object_id`** -- it's a small "local reference number" that separately, ALSO appears at raw offset 16 of the designated routine's own comps record. Resolving `MainRoutineName` means reading this u16 from the Program's footer, then scanning the Program's own `RxRoutineCollection` children for the one whose own record has this same u16 at offset 16.
 
 **Verified, not just theorized**:
 - The isolated 2-byte diff decoded to `47563` (old, `Main`) → `7800` (new, `Mxxx_MCC_Routine`) -- and both values were independently found at raw offset 16 of `Main`'s and `Mxxx_MCC_Routine`'s own comps records respectively, in the SAME (unchanged) original project.
-- A **second, unrelated real program** (`VAB_MainProgram`, completely different tag/routine content) has its own `Main` routine's local-ref value at the exact same footer position (`len(ext01) - 8`), confirming this isn't a `VAB_Motors`-specific coincidence.
-- The offset-16 local-ref field was checked for uniqueness across all 37 routines of the real project's largest program (`VAB_Motors`) -- zero collisions, including the one routine (`M100_Landing_Table`) whose own record otherwise fails to fully parse (see the next section).
-- After the fix, **all 13 real programs** resolve to a real, correct routine name -- including all 6 that have no routine literally named `Main` (`StartUp`→`PowerUp`, `LS_Histogram`→`Trimmer_LS`, `Sort_LS_Histogram`→`Sorter_LS`, `Paddle_Fence_Control`→`Paddle_Fence`, `_2_TONGLOADER`→`_00_MAIN`, `Motors`→`Main_Motors`) -- decisive confirmation this is a real, general mechanism, not a name-matching coincidence.
+- A **second, unrelated real program** (`Lib_MainProgram`, completely different tag/routine content) has its own `Main` routine's local-ref value at the exact same footer position (`len(ext01) - 8`), confirming this isn't a `Lib_Motors`-specific coincidence.
+- The offset-16 local-ref field was checked for uniqueness across all 37 routines of the real project's largest program (`Lib_Motors`) -- zero collisions, including the one routine (`M100_Landing_Table`) whose own record otherwise fails to fully parse (see the next section).
+- After the fix, **all 13 real programs** resolve to a real, correct routine name -- including all 6 that have no routine literally named `Main` (`StartUp`→`PowerUp`, `LS_Histogram`→`Station_LS`, `Sort_LS_Histogram`→`Group_VFD`, `Paddle_Guide_Control`→`Paddle_Guide`, `_2_TONGLOADER`→`_00_MAIN`, `Motors`→`Main_Motors`) -- decisive confirmation this is a real, general mechanism, not a name-matching coincidence.
 
 **`FaultRoutineName` was NOT fixed** -- left as the old, likely-equally-broken `ext[0x066]`-as-object_id code, since every real program checked this session had it unset (all zeros), giving no positive before/after example to diff against the way `MainRoutineName` was solved. Documented in the code as an open, unverified gap rather than guessed at by analogy.
 
 Covered by `test_program_builder_resolves_main_routine_name_via_local_ref` (`test/test_database.py`) -- a synthetic comps DB with a Program record (footer-encoded local ref) and two routine children, one matching and one not -- confirmed to fail (`main_routine_name` comes back `None`) without the fix before confirming it passes with it.
 
-## `M100_Landing_Table` under `VAB_Motors` — investigated as a possible dropped-routine bug, RETRACTED
+## `M100_Landing_Table` under `Lib_Motors` — investigated as a possible dropped-routine bug, RETRACTED
 
 Found as a side effect of the `MainRoutineName` investigation above: a comps row named `M100_Landing_Table`
-under `VAB_Motors`' `RxRoutineCollection` has `record_type=0` (its 36 live siblings are `256`/`259`) and is
+under `Lib_Motors`' `RxRoutineCollection` has `record_type=0` (its 36 live siblings are `256`/`259`) and is
 notably shorter (334 bytes vs. 379 for every sibling); `RxGeneric.from_bytes()` raises on it entirely, and
 `RoutineBuilder.build()`'s existing `except Exception: return None` drops it from `program.routines`.
 
 **Initially misdiagnosed as silent data loss of a live routine** — reasoning: a routine with this same name
 and real rung content appears in the project's own native Studio 5000 "Export Program" output
 (`Motors_Program.L5X`). That reasoning was wrong, corrected directly by the user: `M100_Landing_Table` is
-NOT actually in the project (confirmed checking Studio's own Controller Organizer for `VAB_Motors`) — the
+NOT actually in the project (confirmed checking Studio's own Controller Organizer for `Lib_Motors`) — the
 real, live routine seen in `Motors_Program.L5X` belongs to the *different*, unrelated `Motors` program (part
-of the same `Motors` → `VAB_Motors` reorganization already documented elsewhere in this session), not to
-`VAB_Motors`. The `record_type=0` comps row under `VAB_Motors` is stale debris left over from that
+of the same `Motors` → `Lib_Motors` reorganization already documented elsewhere in this session), not to
+`Lib_Motors`. The `record_type=0` comps row under `Lib_Motors` is stale debris left over from that
 migration — a genuinely deleted/orphaned object, not a routine anyone is missing.
 
 **So the exclusion is currently CORRECT, but by accident, not by a deliberate, understood rule** — a parse
@@ -4313,7 +4313,7 @@ returned/serialized to the caller, not the search itself), so the two modes repo
 hits, just with or without the text field.
 
 **3. Array-bounds mismatches weren't caught anywhere — real bugs, not just token cost.** Two real
-bugs in the same session: `Tray_Accum_Motor`/`Tray_Storage_Motor` sized `[11]` while routines
+bugs in the same session: `Bay_Accum_Motor`/`Bay_Storage_Motor` sized `[11]` while routines
 already referenced index `11` (valid range 0-10, so this was a genuine one-past-the-end bug caught
 only by a human), and a separate manual resize of `Bin_Tipple_Advance` (48 -> 50) needed to match a
 sibling array. Neither was caught by `validate=True` on export — `_validate_rll_rung_syntax()`
@@ -4341,8 +4341,8 @@ which default `validate=True`). Deliberately narrow, matching `_validate_rll_run
   silently skipped rather than guessed at.
 
 Raises `ValueError` naming the tag, the offending index, and the valid range on the first
-out-of-bounds reference found — e.g. `"Tag 'Tray_Accum_Motor' is indexed at 11 in
-'Tray_Accum_Motor[11]', but its declared Dimensions='11' only allows indices 0..10..."`.
+out-of-bounds reference found — e.g. `"Tag 'Bay_Accum_Motor' is indexed at 11 in
+'Bay_Accum_Motor[11]', but its declared Dimensions='11' only allows indices 0..10..."`.
 
 **4. Smaller frictions, deliberately left as-is this round** (per the report's own "not urgent"
 framing): no `db_edit_aoi_parameter()`/`db_delete_aoi_parameter()` (a parameter added wrong today
@@ -4523,8 +4523,8 @@ rounds, but a real blocker for legacy-code analysis): `db_set_tag_comment()` had
 several rounds, but there was no way to READ a tag/element comment back at all. Checked both
 plausible places first: `Tag` (from `db_to_controller()`) only exposes the whole-tag `description`
 property, nothing per-element; and `db_get_tag_comment()`/anything similar simply didn't exist in
-`help(acd)`. The concrete motivating case: tracing `Tray01_MC`'s accumulation logic, a bit address
-(`HTV_BStatus_Status[0].2`) turned out to be commented `"Tray 1 Full"` directly in Studio — context
+`help(acd)`. The concrete motivating case: tracing `Bay01_MC`'s accumulation logic, a bit address
+(`MyArray[0].2`) turned out to be commented `"Bay 1 Full"` directly in Studio — context
 that changes how a branch of the logic should be read (a full-tray edge case, not the normal
 trigger path), invisible to a trace done through rung text and tag names alone. Before this, the
 only way to get it was asking a human to relay each comment by hand from Studio.
@@ -4532,7 +4532,7 @@ only way to get it was asking a human to relay each comment by hand from Studio.
 Added `ProjectDB.get_tag_comment(name, path=None, program_name=None)` / `db_get_tag_comment()` —
 the direct read counterpart to `set_tag_comment()`, same `path` convention (`path=None`/`""` = the
 tag's own whole-tag description; otherwise the FULL tag-qualified address, tag name included, e.g.
-`"HTV_BStatus_Status[0].2"`, matching `Tag._comments`'s own convention already documented above).
+`"MyArray[0].2"`, matching `Tag._comments`'s own convention already documented above).
 Returns the RAW stored text (multi-line preserved, unlike the collapsing `Tag.description`
 property) — `None` if nothing is stored at `path`, which is the normal case for most addresses,
 not an error; `KeyError` only if the TAG itself doesn't exist in scope. Backed by a plain
@@ -4611,11 +4611,11 @@ and `test_db_edit_member_stateless_wrapper` (`test/test_project_db.py`).
 ## Ninth round: module I/O tag comments resolved to an opaque double-hex-OID key instead of a real address
 
 A real, medium-severity bug report on the just-shipped `db_get_tag_comment()`/`db_list_tag_comments()`
-(see the seventh round above): for a module-mapped I/O tag (`Remote_Moulder046:1:I`, a real rack's
+(see the seventh round above): for a module-mapped I/O tag (`Rack1:1:I`, a real rack's
 input image), `db_list_tag_comments()` DID find all 14 real comments (E-stops, permissives, safety
 switches — genuinely safety-relevant), but every key came back as an opaque, unresolved
 `".!02CA91B5.!0794E8EC"`-shaped string instead of the readable `".Pt15.Data"`-style address the same
-functions already return correctly for plain array/bit-indexed tags (`HTV_BStatus_Status[0].2`,
+functions already return correctly for plain array/bit-indexed tags (`MyArray[0].2`,
 `TRAY_BITS[0].0`, ...). Not wrong data — just impossible to attribute to a specific point, which
 makes the comment lookup effectively useless for exactly the tag class (module I/O) where per-point
 comments are often the ONLY thing identifying what a bit physically is (no separate description-
@@ -4656,14 +4656,14 @@ independent siblings, not nested — the chain case resolves directly from real 
 this is a STRUCTURAL generalization of an already-proven mechanism (chained hex-OID resolution is
 real, working, documented code for other tags), not a guess at a brand-new byte format — but it has
 NOT been independently verified at the byte level against the reporting project's own raw
-`Remote_Moulder046:1:I` comps records (no access to that real file this session). If a resolved
+`Rack1:1:I` comps records (no access to that real file this session). If a resolved
 result ever looks wrong (a comment attributed to the wrong point), the fallback path — leave the
 original raw key unresolved, `log.warning()` so it's visible — is unconditionally what happens for
 ANY OID that fails to resolve via `hex_oid_map`; a PARTIAL resolution (one real name, one still-
 opaque hex OID) is deliberately never emitted, since that would be more misleading than an obviously
 still-broken key, not less. Recommend the user spot-check at least one resolved point (e.g. confirm
-`db_get_tag_comment(path, "Remote_Moulder046:1:I", "Remote_Moulder046:1:I.Pt15.Data")` really is
-"Tray 1 Full"-equivalent per Studio) before trusting every one of the 14 for anything safety-critical.
+`db_get_tag_comment(path, "Rack1:1:I", "Rack1:1:I.Pt15.Data")` really is
+"Bay 1 Full"-equivalent per Studio) before trusting every one of the 14 for anything safety-critical.
 
 **Refactor alongside the fix, for testability**: extracted `ControllerBuilder.build()`'s whole
 inline I/O-tag comment-resolution loop into a standalone `_resolve_io_tag_comments(tags,
@@ -4687,7 +4687,7 @@ fallback AND that a warning fires), `test_resolve_io_tag_comments_still_resolves
 ## Tenth round: `set_tag_element_value()` couldn't navigate into TIMER/COUNTER/CONTROL members
 
 A real, medium-severity bug on `db_set_tag_element_value()` (added earlier this session, see the
-sixth round above): `db_set_tag_element_value(acd_path, "Tray_Accum_Motor", "[1].StartFaultTimer.PRE",
+sixth round above): `db_set_tag_element_value(acd_path, "Bay_Accum_Motor", "[1].StartFaultTimer.PRE",
 1000)` raised `ValueError: Type 'TIMER' does not resolve to a known DataType in this project DB`.
 `TIMER` (like `COUNTER`/`CONTROL`) is a Rockwell BUILT-IN structured type, never a row in
 `proj_data_types` — the navigation loop's member-lookup only ever queried the project's own UDT
@@ -4745,12 +4745,12 @@ confirming every sibling status member/array element zero-fills correctly),
 
 Direct follow-up to the tenth round's TIMER/COUNTER/CONTROL fix, and diagnosed by the reporting
 agent as "the same type-resolver... still doesn't check the project's AOI table at all": a UDT
-member typed as a real, already-imported project AOI (`VAB_MOTOR_CTRL_MCC.MCC` typed
-`VAB_MCC_IO`) hit the identical `"does not resolve to a known DataType... nor a built-in Logix
+member typed as a real, already-imported project AOI (`Lib_MOTOR_CTRL_MCC.MCC` typed
+`Lib_MCC_IO`) hit the identical `"does not resolve to a known DataType... nor a built-in Logix
 struct"` error, both through `set_tag_element_value()` directly AND baked into the exported L5X
-(`<DataValueMember Name="MCC" DataType="VAB_MCC_IO" Radix="Decimal" Value="0"/>` where Studio
+(`<DataValueMember Name="MCC" DataType="Lib_MCC_IO" Radix="Decimal" Value="0"/>` where Studio
 needed a full nested `<Structure>`) -- confirmed by the reporting agent to be specific to
-NEWLY-CREATED tags; a tag already imported into Studio previously (`Tray_Accum_Motor[1].MCC`) reads
+NEWLY-CREATED tags; a tag already imported into Studio previously (`Bay_Accum_Motor[1].MCC`) reads
 back correctly, since acd-tools never had to synthesize its default value for that one.
 
 **Root cause, and why the tenth round's fix didn't already cover this**: the tenth round's navigation
@@ -5036,7 +5036,7 @@ AOI in `ACDTestsWithAOI.ACD`), and `test_db_new_aoi_stateless_wrapper_accepts_ex
 Direct, immediate follow-up to the fourteenth round: the user asked to get the DECODE side right too
 ("I think it would be important to get it right") and supplied real ground truth purpose-built for
 exactly this -- four real, isolated single-edit saves of the same real AOI
-(`VAB_SQL_BuildDelimString`, a fresh AOI in a scratch `Bethel_Planer` dev project), each one flipping
+(`Lib_BuildDelimString`, a fresh AOI in a scratch real dev project), each one flipping
 `ExecutePrescan`/`ExecutePostscan`/`ExecuteEnableInFalse` ON one at a time from the previous save
 (never chaining backward), each paired with a real Studio 5000 L5X export confirming the exact flag
 state as ground truth:
@@ -5107,7 +5107,7 @@ fix.
 
 A real, well-diagnosed report, two severities of the same root cause:
 
-- **Non-fatal**: a real reference project (`Test_SQL_Ref.ACD`, AOI `PE_SQL_ParseTDSResponse`) had
+- **Non-fatal**: a real reference project (`ProjectC.ACD`, AOI `PE_SQL_ParseTDSResponse`) had
   two junk `LocalTag`-shaped entries (`$943b741c$`, `$5df874af$`) show up in `db_get_aoi()`'s
   `local_tags` list -- distinct names, no collision, just cosmetic noise.
 - **Fatal**: after renaming an AOI in Studio, a different real project had 14 such entries, several
@@ -5162,7 +5162,7 @@ a `data_type_oid` parameter (default: a fixed OID both existing tests now insert
 than special-casing around the newly-broken tests, which would have left this same blind spot for
 the next person to trip over.
 
-**Verified end-to-end against the real `Test_SQL_Ref.ACD`** (read-only, scratch copy): all 20 real
+**Verified end-to-end against the real `ProjectC.ACD`** (read-only, scratch copy): all 20 real
 AOIs materialize with no crash, and `PE_SQL_ParseTDSResponse`'s own `local_tags` (20 real entries)
 no longer include either of the two reported junk entries.
 
@@ -5193,7 +5193,7 @@ does NOT remove its implicit DataType comps entry (the synthetic instance-shape 
 gets under `RxDataTypeCollection`, see the AOI-instance-value-decoding notes elsewhere in this
 file) from the raw ACD binary — it strips the entry's extended-records data down to a completely
 empty dict (zero keys, not just a missing `0x6C`) but leaves the entry itself (name, object_id) in
-place. Confirmed via a real repro: after deleting `VAB_ASCII2Unicode_80Char` in Studio and
+place. Confirmed via a real repro: after deleting `Lib_ASCII2Unicode_80Char` in Studio and
 re-saving, its DataType comps row (`object_id=3351031162`) still exists, and
 `extended_records` parses to `{}`. Since this is a normal, expected side effect of a completely
 ordinary Studio operation (delete an AOI, save), any project with AOI-deletion history can hit
@@ -5280,8 +5280,8 @@ creation, not a real unique identity. Its `cip_type` is `106` (`0x6a`) in BOTH r
 projects — almost certainly a fixed "this is a DefaultData record" type marker.
 
 **Payload structure, confirmed via two fully independent real AOIs, matched byte-for-byte to real
-Studio 5000 screenshots** (`PE_SQL_Build_Login_Packet` in `Test_SQL_Ref.ACD`;
-`VAB_Real_To_Str` in `VAB_SQL.ACD`, both under `...\Bethel_Planer\source\`): a flat sequence of
+Studio 5000 screenshots** (`PE_SQL_Build_Login_Packet` in `ProjectC.ACD`;
+`Lib_Real_To_Str` in `ProjectB.ACD`, both under `...\<projects>\source\`): a flat sequence of
 per-field "slots," one per eligible field, in **`member_ref` order** — the SAME real Rockwell
 order `AoiBuilder.build()` already sorts `.parameters`/`.local_tags` by (see "CRITICAL: AOI
 parameter order was scrambled on export" above) — walking the AOI's own Parameters first, then its
@@ -5302,9 +5302,9 @@ Slot SIZE depends on the field's own type:
   (a `REAL` is the raw 4-byte IEEE-754 bit pattern, e.g. `123.5` = `0x42F70000`).
 - A `STRING`: a fixed **88-byte** slot — a 4-byte length-IN-BYTES prefix, then the text, then
   zero-padding to fill the slot. Confirmed the text encoding is NOT consistent across the two real
-  samples: `Test_SQL_Ref.ACD`'s fields (all documented "(unicode)" in their own Description column)
+  samples: `ProjectC.ACD`'s fields (all documented "(unicode)" in their own Description column)
   are **UTF-16LE** (length-in-bytes always even, e.g. `"us_english"` → prefix `20`, 20 bytes of
-  UTF-16LE text); `VAB_SQL.ACD`'s fields (plain `STRING`, no "(unicode)" mention) are **single-byte
+  UTF-16LE text); `ProjectB.ACD`'s fields (plain `STRING`, no "(unicode)" mention) are **single-byte
   ASCII/Latin-1** (length-in-bytes always odd or matching char count exactly, e.g. `"abc"` → prefix
   `3`, 3 raw bytes `'a','b','c'`, confirmed NOT UTF-16 since UTF-16 requires an even byte count and
   3 is odd). **The actual discriminator bit/flag selecting which encoding a given STRING field uses
@@ -5318,7 +5318,7 @@ Slot SIZE depends on the field's own type:
 **Verified end-to-end, exactly, on both real samples** (not just "looks plausible" — every single
 field's own value matched Studio's own Default column, AND the payload's own total byte length
 matched the SUM of each field's own computed slot size exactly, with zero slack):
-- `Test_SQL_Ref.ACD` / `PE_SQL_Build_Login_Packet` (AOI object_id `3527577334`; blob object_id
+- `ProjectC.ACD` / `PE_SQL_Build_Login_Packet` (AOI object_id `3527577334`; blob object_id
   `3171609358`, name `$fcfdb37a$`, comment_id `6`, cip_type `106`): `AppName="PE_SQL_Insert"`
   (UTF-16LE, prefix @ payload offset 12, text @ 16, length 26), `LibraryName="PE_SQL"` (prefix @
   100, text @ 104, length 12), `Locale="us_english"` (prefix @ 188, text @ 192, length 20),
@@ -5326,7 +5326,7 @@ matched the SUM of each field's own computed slot size exactly, with zero slack)
   Studio 5000 Local Tags tab screenshot, including the `$`-escaped L5K literal convention
   (`'P$00E$00S$00Q$00L$00'` → `"PESQL"`) already established elsewhere in this file for
   `_l5k_string_padded()`.
-- `VAB_SQL.ACD` / `VAB_Real_To_Str` (AOI object_id `1212706368`; blob object_id `1869613336`, name
+- `ProjectB.ACD` / `Lib_Real_To_Str` (AOI object_id `1212706368`; blob object_id `1869613336`, name
   `$4994d58c$`, comment_id `4`, cip_type `106`, payload length exactly `560` bytes): `EnableIn`
   (BOOL) `= 1` @ offset 0, `Source` (REAL) `= 123.5` @ 4, `DecimalPlaces` (DINT) `= 678` @ 8,
   `ScaleFactor` (DINT) `= 963` @ 12, `Scaled` (DINT) `= 852` @ 16, `Sign` (STRING, empty) — all-zero
@@ -5393,7 +5393,7 @@ investment (cracking a brand-new binary format from zero, the way `RegnLink.Idx`
 Map layout/`_tag_value_blob_offset()` itself all originally were) — not attempted this round, by
 explicit user direction to park this investigation rather than continue.
 
-**If picking this back up**: the real project files (`Test_SQL_Ref.ACD`, `VAB_SQL.ACD`) and their
+**If picking this back up**: the real project files (`ProjectC.ACD`, `ProjectB.ACD`) and their
 exact object_ids/offsets above are enough to re-derive everything above without needing fresh
 ground truth for the ENCODING side of this — only the LINK side still needs new information (e.g.
 a third real sample, or successfully parsing `XRefs.Dat`).
@@ -5466,7 +5466,7 @@ Direct follow-up to the nineteenth round's WRITE-side multi-dim fix, this time o
 side, and a real, well-isolated report: `db_get_aoi()` correctly showed `dimensions: "25,25"` for a
 brand-new InOut parameter set via `db_new_aoi_parameter(..., dimension="25,25")` and read back in the
 SAME session, and the exported L5X correctly showed `Dimensions="25 25"`. That same file was imported
-into real Studio 5000 (confirmed via Studio's own Properties dialog: `VAB_SQL_Value[25,25]`, genuinely
+into real Studio 5000 (confirmed via Studio's own Properties dialog: `Lib_Value[25,25]`, genuinely
 2D, a 2-subscript `CPS(...)` reference against it compiled cleanly) and saved back. The user then deep
 deleted the project's `acd.db` sidecar entirely — ruling out a stale-cache explanation — and re-ran
 `db_get_aoi()` against the resulting real, Studio-saved `.ACD`: `dimensions: "25"`, collapsed back to
@@ -5528,8 +5528,8 @@ already use).
 
 Direct follow-up to the sixteenth round's "spurious clone/rename bookkeeping" fix, on the exact same
 real AOI class of problem but a case that fix didn't fully cover. Real repro: after the user deleted
-two members from `VAB_SQL_Value` (a UDT) and a couple of unused local tags directly from
-`VAB_SQL_ParseResponseColumns`' own Local Tags grid in real Studio 5000, a fresh `db_get_aoi()`/
+two members from `Lib_Value` (a UDT) and a couple of unused local tags directly from
+`Lib_ParseResponseColumns`' own Local Tags grid in real Studio 5000, a fresh `db_get_aoi()`/
 `db_export_aoi()` against the resulting project both broke completely — `db_get_aoi()`'s own
 `local_tags` list contained a child literally named `'$ff73badc$'` whose `data_type` decoded to a
 single stray Unicode combining-accent character (not a real type name, not resolvable to anything),
@@ -5572,7 +5572,7 @@ export" above) already solved for a completely different object kind: `_st_routi
 (`acd/l5x/elements/builders_routine.py`) sorted a Structured Text routine's source lines purely by
 their own `seq` field (raw offset 0x14 on each Nameless.Dat line record) — reliable for every
 routine checked until a user hand-reordered a real `CASE` statement directly in Studio 5000's own ST
-editor (`VAB_SQL.ACD`, AOI `VAB_SQL_BuildParamString`/`Logic`) and saved. `db_get_routine()`'s
+editor (`ProjectB.ACD`, AOI `Lib_BuildParamString`/`Logic`) and saved. `db_get_routine()`'s
 `st_lines` afterward returned all 28 real lines, none missing or duplicated, but badly scrambled:
 case 3's own body line separated from its label by 20+ other lines, cases 1 and 2 relocated to
 after `END_CASE`/`end_for` entirely.
@@ -5645,7 +5645,7 @@ both in the fifth round (see "Fifth round: AOI parameter edit/delete" above). Co
 an iterative AOI design pass that needs to retype a local tag (e.g. `SINT` -> `USINT` to correctly
 handle raw unsigned wire bytes, or fix an earlier signedness bug) had no way to fix the original in
 place -- the only option was creating a brand-new tag under a new name and abandoning the old one,
-which a real project (`VAB_SQL_ParseResponseColumns`) had already done a dozen-plus times, leaving a
+which a real project (`Lib_ParseResponseColumns`) had already done a dozen-plus times, leaving a
 pile of dead/unreferenced local tags with no cleanup path short of a manual delete in Studio's own
 Local Tags grid.
 
@@ -5684,11 +5684,11 @@ Covered by `test_edit_aoi_local_tag_updates_only_passed_fields`,
 
 A real, well-diagnosed downstream-of-downstream report (relayed via a peer session, from a user of
 the `PascalGodin/acd` fork): `db_export_routine()`/`export_routine()` on a routine referencing a
-controller-scope `MESSAGE`-typed tag (e.g. `SKT_MSG_Client_Connect`, part of a standard Rockwell
+controller-scope `MESSAGE`-typed tag (e.g. `Msg_Client_Connect`, part of a standard Rockwell
 socket-AOI pattern) produced an L5X whose `<Data Format="L5K">` block for that tag real Studio 5000
 rejected outright: `"Failed to set the 'Data' property (Requested item could not be found.)"`.
 
-**Root cause, confirmed directly against the real project** (`VAB_SQL.ACD`, same project this
+**Root cause, confirmed directly against the real project** (`ProjectB.ACD`, same project this
 session's history already has read access to): `MESSAGE` is not a primitive and not a project UDT,
 but it IS almost always resolvable as a real `DataType` anyway — `ControllerBuilder` inserts every
 `RxDataTypeCollection` entry into `all_data_types_map` regardless of `cls` (already documented
@@ -5729,7 +5729,7 @@ out_path, program_name='MainProgram')` (the literal reported call, run against a
 real project, never the user's own working directory/`acd.db`) now produces well-formed XML with
 every one of the six real `SKT_MSG_*` `MESSAGE`-typed context tags rendering with zero `<Data>`
 elements, instead of the previously-malformed L5K block. The sibling UDT-typed context tag
-(`SKT_DATA_Client`) the report noted exported fine both before and after, confirming the fix is
+(`Data_Client`) the report noted exported fine both before and after, confirming the fix is
 correctly scoped to `_SKIP_DECORATED` types only.
 
 Covered by `test_tag_to_xml_omits_data_for_skip_decorated_type_even_with_a_decoded_value` (the
@@ -5764,7 +5764,7 @@ before) — kept below for whenever a REAL `SbRegion.Idx`-relevant question come
 *(Original write-up, kept for the decode detail and as a record of the investigation — the
 "bug"/"PARKED" framing throughout is superseded by the retraction above.)*
 
-A real report: `db_get_routine()` on a real routine (`VAB_SQL.ACD`, `MainRoutine`/`MainProgram`)
+A real report: `db_get_routine()` on a real routine (`ProjectB.ACD`, `MainRoutine`/`MainProgram`)
 returned 3 rungs, with rungs 1 and 2 byte-for-byte identical RLL text — but the SAME, confirmed-
 unmodified `.ACD` file, open live in real Studio 5000, shows only 2 rungs (0 and 1). The user
 directly confirmed no changes were made in Studio between saving that file and taking the
@@ -5775,7 +5775,7 @@ thoroughly against the real file; genuinely unresolved, not guessed at.**
 signal anywhere:**
 - **Region Map** has 4 entries for this routine (`unknown` field, the already-proven real display-
   order key — see "Region Map format change" above — reads 0,1,2,3, no gaps, no duplicated slot
-  index): (0) a real `VAB_SKT_AOI_TCP_CLIENT(...)` rung, (1) `XIC(...)JSR(VAB_SQL_ReadResponse,0);`,
+  index): (0) a real `Lib_Socket_Client(...)` rung, (1) `XIC(...)JSR(Lib_ReadResponse,0);`,
   (2) the SAME text again under a DIFFERENT object id, (3) an entry with NO matching `SbRegion.Dat`
   text at all (correctly already filtered by the existing `LEFT JOIN ... WHERE r.rung IS NOT NULL`
   logic — not part of this bug).
@@ -5821,7 +5821,7 @@ This was NOT independently confirmed (no second, differently-dirty-flagged real 
 to calibrate what a genuinely "clean"/compiled value looks like for comparison) — flagged here as
 the most promising next lead, not a verified explanation.
 
-**If picking this back up**: the real `VAB_SQL.ACD` project (already used throughout this session's
+**If picking this back up**: the real `ProjectB.ACD` project (already used throughout this session's
 history) reproduces this exactly — `MainProgram/MainRoutine`, rung object ids `1217858536` (the one
 Region Map/RegnLink order as "rung 1") and `3822594980` (ordered as "rung 2", identical text). A
 second real sample exhibiting the same shape (ideally with the project's own edit history known
@@ -5838,16 +5838,16 @@ Requested item could not be found`, Logix Designer itself closing. A `.dmp` cras
 This is categorically more severe than every other `export_*` bug this session — a graceful "Import
 failed, no changes were made" message versus the whole application crashing.
 
-**Root cause, confirmed directly against the real project** (`VAB_SQL.ACD`, `MainRoutine`/
+**Root cause, confirmed directly against the real project** (`ProjectB.ACD`, `MainRoutine`/
 `MainProgram` — the SAME routine already used throughout this session for the (unrelated, since-
 retracted) duplicate-rung investigation; the two share a project but not a root cause): the new rung
-called `JSR(VAB_SQL_Connect,0)`, where `VAB_SQL_Connect` was a BRAND-NEW routine the downstream
+called `JSR(Lib_Connect,0)`, where `Lib_Connect` was a BRAND-NEW routine the downstream
 session had created via `db_new_routine()` + many `db_insert_st_line()` calls (75 real ST lines) —
 never actually imported into any real Studio 5000 project at the time of the crash.
 `_referenced_called_routines()` (`acd/api.py`) resolves a JSR target purely by NAME against
 `program.routines` — with zero distinction between a routine Studio already has a real record of and
 one that exists ONLY in this library's own persistent project DB. The render site then always emitted
-a bare `<Routine Use="Reference" Name="VAB_SQL_Connect"></Routine>` stub — which, per this codebase's
+a bare `<Routine Use="Reference" Name="Lib_Connect"></Routine>` stub — which, per this codebase's
 own already-verified convention (see "Partial/context L5X exports" above), correctly tells Studio
 "this already exists for real, just reference it" for an ALREADY-REAL called routine (confirmed
 against Rockwell's own native "Export Routine" output) — but is an outright LIE for a routine Studio
@@ -5857,11 +5857,11 @@ import engine, crashing the whole application rather than rejecting the file.
 
 **Confirmed, not guessed**: direct inspection of the shared, real `acd.db` project sidecar (same
 physical file path the downstream session used — `proj_meta.dirty=1`, their uncommitted edits still
-present) showed `VAB_SQL_Connect` as a genuine `proj_routines` row with 75 real `proj_st_lines` rows —
+present) showed `Lib_Connect` as a genuine `proj_routines` row with 75 real `proj_st_lines` rows —
 a real, substantial routine, not a stub or placeholder. The ORIGINAL raw `.ACD`'s own `Comps.Dat`
-(checked earlier this session for the unrelated duplicate-rung investigation) confirmed `VAB_SQL_Connect`
+(checked earlier this session for the unrelated duplicate-rung investigation) confirmed `Lib_Connect`
 did NOT exist in `MainProgram`'s `RxRoutineCollection` at that point — only `MainRoutine` and
-`VAB_SQL_ReadResponse` (both real) did. The crash reproduced cleanly on a scratch copy by creating an
+`Lib_ReadResponse` (both real) did. The crash reproduced cleanly on a scratch copy by creating an
 analogous not-yet-real routine and a target routine JSR-calling it.
 
 **Fix, three parts**:
@@ -5912,7 +5912,7 @@ a third, freshly-created target routine.
 A real downstream report, initially (wrongly) diagnosed as a re-surfacing of the long-standing,
 deliberately-parked "AOI instance value decoding is measurably wrong" gap documented earlier in this
 file (the `AOI_RPMtoFPM`/`TestFPM` investigation): exporting a routine referencing a real AOI instance
-tag (`VAB_SQL_ParseTDSResponse_Inst`) produced an L5X Studio 5000 rejected with "Data type mismatch" —
+tag (`Lib_ParseTDSResponse_Inst`) produced an L5X Studio 5000 rejected with "Data type mismatch" —
 the `<Data Format="Decorated">` block only showed 10 of the AOI's real members (`EnableIn`/`EnableOut`
 + every `Output`-usage parameter), completely missing all local-tag-backed members, while the sibling
 `<Data Format="L5K">` block was clearly much larger.
@@ -5951,7 +5951,7 @@ is meant to be read as a typed unsigned integer vs. a raw bit string.
 **Verified byte-for-byte exact against the real Studio ground truth**: both `<Data Format="Decorated">`
 (all 12 members, correct order, correct values) and `<Data Format="L5K">` (8865-character literal,
 confirmed via direct Python string comparison: `ours == real` is `True`) now match the real Studio
-5000 "Export Tag" output for `VAB_SQL_ParseTDSResponse_Inst` exactly — the strongest verification
+5000 "Export Tag" output for `Lib_ParseTDSResponse_Inst` exactly — the strongest verification
 standard used anywhere in this file (most fixes are verified structurally or by spot-checking specific
 values; this one is a complete, automated, character-for-character match against real ground truth).
 
@@ -5973,8 +5973,8 @@ Follow-up-of-our-own-accord (the user asked "is there a known bug worth fixing,"
 recommended candidate given the recent `_PRIM` fix might have closed it): re-ran the long-parked
 `TestFPM`/`AOI_RPMtoFPM` real-ground-truth comparison from the "Lookup/editing convenience API"
 investigation (see the "RESOLVED" note just above this section) against the exact same real project
-(`BPM_TrimmerSorter_20260707.ACD`, found on disk at `..._OLD\BPM_TrimmerSorter_20260707.ACD`,
-alongside its own real Studio 5000 whole-project export `..._OLD\BPM_TrimmerSorter_20260707.L5X`).
+(`ProjectA_\1.ACD`, found on disk at `..._OLD\ProjectA_\1.ACD`,
+alongside its own real Studio 5000 whole-project export `..._OLD\ProjectA_\1.L5X`).
 
 **Result: the L5K side was ALREADY a complete, exact match** (confirmed via direct Python string
 comparison of the full 17-value literal, `ours == real` → `True`) — every fix landed between the
@@ -6009,8 +6009,8 @@ unchanged call site — a top-level scalar tag's own value) continue to pass unc
 fix is correctly scoped to the UDT/AOI-member rendering path only.
 
 **Practical note for anyone re-opening this investigation further**: the real ground-truth files used
-here (`BPM_TrimmerSorter_20260707.ACD`/`.L5X`, under this machine's
-`Documents\PLC_Claude_Code\Bethel_Planer\_OLD\` directory) are NOT part of this repo and won't be
+here (`ProjectA_\1.ACD`/`.L5X`, under this machine's
+`<workspace>\<projects>\_OLD\` directory) are NOT part of this repo and won't be
 available in a fresh clone or on a different machine — they're kept on disk from earlier work in this
 same long-running session. If revisiting this area later without access to that directory, a fresh
 real sample (any AOI instance tag with a non-finite REAL member, ideally also exercising BIT-overlay
@@ -6051,7 +6051,7 @@ size — 46 is a verified constant for this format.
 - `scope_id`/`routine_id` are the program (or AOI) and routine the referencing code lives in,
   `0xFFFFFFFF` when the relationship isn't code (e.g. tag → DataType).
 - `bit_offset`/`bit_width` locate the referenced bits: `TL_T4[10]` (TIMER) → 960 / 96; `TRAY_BITS[6].4`
-  → 6×32+4 / 1; `HTV_Set_Accum[5]` (DINT) → 160 / 32; a STRING → width 704 (88 bytes).
+  → 6×32+4 / 1; `Accum[5]` (DINT) → 160 / 32; a STRING → width 704 (88 bytes).
 - `instruction` is a small alphabetical enumeration for built-ins, confirmed ≥95% from single-occurrence
   references: ADD 8, BSL 25, BTD 28, CLR 31, COP 33, CPT 35, CTD 36, CTU 37, DIV 40, EQU 42, FFL 47,
   FFU 48, FLL 49, GEQ 53, GRT 55, GSV 56, JMP 60, JSR 61, LBL 62, LEQ 63, LES 64, LIM 67, MEQ 88, MOD 94,
@@ -6086,10 +6086,10 @@ buckets instead of the (program, routine) pair it is. Starting from the header's
 
 **Now used for `MainRoutineName`**: `ProgramBuilder`'s footer-based decode (see "`Program.main_routine_name`
 was always `None`" above) returned `None` for every program in `CuteLogix.ACD` (this repo's main fixture)
-and in the older real `BPM_TrimmerSorter_20260707.ACD` — so `db_export_program()` on those projects still
+and in the older real `ProjectA_\1.ACD` — so `db_export_program()` on those projects still
 dropped the Main Routine designation, the exact symptom that original fix was for. Kind-15 records give the
-right answer there (`Branching → B001_Main`, `Duh → Stupid`, and all 12 BPM programs match the main routines
-this file already documents as real ground truth for that project); on the newer `VAB_SQL.ACD` the footer
+right answer there (`Branching → B001_Main`, `Duh → Stupid`, and all 12 programs match the main routines
+this file already documents as real ground truth for that project); on the newer `ProjectB.ACD` the footer
 and kind 15 agree. `ProgramBuilder` now keeps the footer as primary and falls back to the kind-15 record
 when it finds nothing, matched only against the program's own routines. A project DB built before the
 `xrefs` table existed (reused by `open_project_db()` without a rebuild while the `.ACD` is unchanged) has
@@ -6106,7 +6106,7 @@ program main routines, tag DataTypes, UDT member-type counts, and rung reference
 
 The export dependency scan (`export_routine()`/`export_program()`/`export_aoi()`) only found what the
 rung-text tag scan, the I/O-address module scan and the JSR scan see. A purpose-built test project
-(`Bethel_Planer\source\Xref_test\`: `XrefTest_Project.ACD` plus real Studio Export Routine / Export
+(`<projects>\source\Xref_test\`: `XrefTest_Project.ACD` plus real Studio Export Routine / Export
 Program / Export Add-On Instruction / full-project L5X, Studio V38.03) with one rung per case showed what
 Studio's own export adds, all of it now matched:
 
@@ -6226,8 +6226,8 @@ Gotchas found building it:
   `</ImportLog>` line.
 - `partial_export_to_xml_file` won't overwrite an existing file.
 
-**First run, `VAB_SQL.ACD`** (24 objects, about 80 s):
-- 2 imports aborted on `VAB_SQL_LoginPacket` "Invalid size.", and `SKT_DATA_Client`'s data was skipped.
+**First run, `ProjectB.ACD`** (24 objects, about 80 s):
+- 2 imports aborted on `Lib_LoginPacket` "Invalid size.", and `Data_Client`'s data was skipped.
   Cause: the string `$XX` bug above.
 - 1 AOI parameter order was wrong: the Nameless list fix above.
 
@@ -6241,11 +6241,11 @@ Still differing, each with no import message:
 - AOI `Logic`/`Prescan` routine order.
 - Program routine order.
 - An empty program `<Tags Use="Context">` in routine exports.
-- A Decorated block on very large array tags. Studio emits only L5K for `VAB_SQL_OutputRows[25,25]` of a
-  large UDT and for `HTV_Packs[50,50,30]`, while smaller multi-dimensional arrays get both, so it looks
+- A Decorated block on very large array tags. Studio emits only L5K for `Lib_OutputRows[25,25]` of a
+  large UDT and for `Packs[50,50,30]`, while smaller multi-dimensional arrays get both, so it looks
   like a size cutoff, not yet pinned down.
 
-**Second run, `BPM_TrimmerSorter_20260827_Before.ACD`** (V38.02, 158 objects, about 21 min with
+**Second run, `ProjectA_\1_Before.ACD`** (V38.02, 158 objects, about 21 min with
 imports): every import was clean, 0 warnings or errors. But the diff found three real bugs Studio
 accepts silently:
 
@@ -6284,7 +6284,7 @@ The comparer was also fixed for SDK-specific output it had treated as difference
 
 It also gained `--diff-only`, which re-diffs an existing run without exporting or importing again.
 
-Still open after this run, beyond the VAB_SQL list above:
+Still open after this run, beyond the Lib_SQL list above:
 - L5K value differences on 38 objects (e.g. a string member `port=1233` vs ours `port=123`; LINT
   values).
 - Structure member values differing on 9 objects.
@@ -6295,7 +6295,7 @@ Still open after this run, beyond the VAB_SQL list above:
 - ~~8 tag comments with different text.~~ **FIXED, see "Third round" below (a UTF-8/ASCII decode
   bug, not a content bug).**
 
-**Third round**, same BPM project, fixing the "Context sets"/"Constant"/"8 tag comments" items above:
+**Third round**, same project, fixing the "Context sets"/"Constant"/"8 tag comments" items above:
 
 1. **Context differences were four separate, real bugs in the rung-text scan, not noise.**
    - **Extra modules** (`Input1`..`Input5`, `DC_14`, `DC_15`, `Trim_Saws`, `Smart_Gates`,
@@ -6317,7 +6317,7 @@ Still open after this run, beyond the VAB_SQL list above:
      out `//`, `(* *)`, `/* */`, and single-quoted string contents before scanning) and two more
      exclusions: a token followed or preceded by `:` (not ST's `:=`), and a token that's a `JSR`'s own
      first operand.
-   - **Missing tag** (`MotionGroup`): an axis tag (`FenceAxis_1`, `DataType="AXIS_CIP_DRIVE"`) never
+   - **Missing tag** (`MotionGroup`): an axis tag (`GuideAxis_1`, `DataType="AXIS_CIP_DRIVE"`) never
      names its own motion group in rung text (`MAM`/`MASR`/... only name the axis), but Studio's
      export includes it anyway. XRefs links it in three hops with no rung involved: axis tag
      -(kind 5, `axis_tag`)-> axis object <-(kind 80, `motion_group_axis`)- motion group object
@@ -6343,7 +6343,7 @@ Still open after this run, beyond the VAB_SQL list above:
    fix.
 
 3. **`Constant=` omission was `MESSAGE`-only; real exports also omit it for `MODULE` and
-   `AXIS_CIP_DRIVE`.** A real AOI's own InOut parameters (`VAB_PowerFlex_525`/`700`'s
+   `AXIS_CIP_DRIVE`.** A real AOI's own InOut parameters (`Lib_PowerFlex_525`/`700`'s
    `Ethernet_Module`, `AOI_CIP_Home_Torque`'s `Inp_Axis`) have no `Constant=` attribute at all in
    Studio's export; `ParameterBuilder.build()`'s old rule only omitted it for `data_type=="MESSAGE"`,
    so these two came out `Constant="false"`. All three (plus, by symmetry with the already-existing
@@ -6368,7 +6368,7 @@ Still open after this run, beyond the VAB_SQL list above:
    `CommentsRecord.parse()` only ever reads `.identifier`/`.record.record_buffer`) — confirmed to
    fail (both produce `��` instead of `é`) without the fix.
 
-**Re-run against every fix in this round, including the import pass**: all 158 BPM objects import
+**Re-run against every fix in this round, including the import pass**: all 158 objects import
 into a scratch copy with **0 errors and 0 warnings** (empty import-messages section), 60/158 now
 identical to Studio's own export after normalization (up from 30/158 before this round). Every
 category this round targeted (`Parameter@Constant`, extra `Modules/Module`, the extra/missing
@@ -6377,16 +6377,16 @@ entirely. Full acd-tools test suite: 605 passed, 2 skipped, 0 failed.
 
 **One more real, NOT-yet-fixed gap found in this same round, left open**: several real tags whose
 DataType has a nested `PID`/motion-instruction-shaped member show every BIT-status member (`EN`,
-`DN`, `IP`, and `LugSyncLL`'s own nested `PID` member's `INI`/`OLL`/`DVNA`/`PVHA`) decoding to `0`
+`DN`, `IP`, and `ItemSyncLL`'s own nested `PID` member's `INI`/`OLL`/`DVNA`/`PVHA`) decoding to `0`
 when Studio's own value is `1` — e.g. `Axis01_StartAxis`/`Axis02_AbsMov`
-(`DataType="MOTION_INSTRUCTION"`) and `LugSyncLL` (a project UDT, `LugSync`, with a member typed
+(`DataType="MOTION_INSTRUCTION"`) and `ItemSyncLL` (a project UDT, `ItemSync`, with a member typed
 `PID` -- almost certainly the built-in `PID_ENHANCED`, already in `_SKIP_DECORATED` for the
 TOP-LEVEL-tag case, but that doesn't cover a NESTED member of that type inside a larger UDT, which
 still goes through the generic member-decode path). Not chased further this round — this needs the
 same kind of real, multi-sample BIT-overlay-target investigation `_resolve_bit_target()` itself
 needed (see "BIT-overlay member Target resolution" above), and `MOTION_INSTRUCTION` specifically has
-never been looked at in this codebase at all. If picking this up: `BPM_TrimmerSorter_20260827_Before.ACD`
-`Continuous` program, tags `Axis01_StartAxis`/`Axis02_AbsMov`/`LugSyncLL`, is the real, confirmed
+never been looked at in this codebase at all. If picking this up: `ProjectA_\1_Before.ACD`
+`Continuous` program, tags `Axis01_StartAxis`/`Axis02_AbsMov`/`ItemSyncLL`, is the real, confirmed
 repro.
 
 **UPDATE (fourth round) — FIXED, along with two smaller Decorated-format gaps found by the same sweep.**
@@ -6407,7 +6407,7 @@ repro.
   (`PHASE.Running -> PauseControl`, `SFC_STEP.X -> PRE`) and 14 had no Target at all. Only the
   MOTION_INSTRUCTION/PID cases are verified against Studio values; the rest are by the same mechanism.
 - **Verified**: a Decorated sweep of every tag in `Continuous` against Studio's own export, 1,765 common
-  tags, 0 differences (it was 6, including `Axis01_StartAxis`, `Axis02_AbsMov`, `LugSyncLL`).
+  tags, 0 differences (it was 6, including `Axis01_StartAxis`, `Axis02_AbsMov`, `ItemSyncLL`).
 - **Two more found by that sweep**: scalar REAL `+Infinity` tags are `Value="1.$"` in Studio, not
   `1.#INF` (the earlier "inferred by symmetry" guess was wrong; scalar NaN is still `1.#QNAN`), and a
   `Radix="Hex"` member renders `16#0000_0000` (`_decorated_hex_literal()`, verified for value 0 only;
@@ -6416,8 +6416,8 @@ repro.
   `test_decorated_real_literal_scalar_infinity_*`, `test_decorated_hex_literal_*`
   (`test/test_elements_helpers.py`); four of the five fail without the fix.
 
-**Fifth round (same sweep, VAB_SQL with real Studio imports) — a string-escaping regression, found by Studio rejecting an import.**
-- `VAB_SQL_ReadMessage` (a `STRING_1440` holding binary TDS bytes) failed `partial_import` with "Too much
+**Fifth round (same sweep, Lib_SQL with real Studio imports) — a string-escaping regression, found by Studio rejecting an import.**
+- `Lib_ReadMessage` (a `STRING_1440` holding binary TDS bytes) failed `partial_import` with "Too much
   character information provided". Cause: `_string_literal_cdata()` wrote an embedded apostrophe as `''`
   (an unverified "Pascal-style doubling" claim in its own docstring). Counted over every real Studio export
   we hold: `Format="String"` writes `$'` (9 samples, 0 doubled). Also tab is `$t` (13 samples across L5K and
@@ -6427,12 +6427,12 @@ repro.
 - `export_aoi()`'s wrapper `TargetRevision` is `Revision + " " + RevisionExtension` (a trailing space when
   there is no extension): 175 of 181 real AOI exports. The six misses are one Rockwell sample AOI
   (`AOI_SNTP_QUERY`, extension "Example", `TargetRevision="1.0 "`), cause unknown.
-- Result: VAB_SQL 24 objects, 0 failures, 0 import messages; BPM remaining differences are all cosmetic
+- Result: Lib_SQL 24 objects, 0 failures, 0 import messages; ProjectA remaining differences are all cosmetic
   (`<Dependencies>`, `<AdditionalHelpText>`, routine order, empty `<Tags Use="Context">`, `Data[Axis]`/
   `Data[MotionGroup]` we omit, and the stale bytes past a string's LEN, which L5K keeps and we zero).
 
 **Sixth round: a re-saved AOI vanished from routine exports — Comps.Dat dedup kept a DEAD copy because it was larger.**
-A downstream project removed 5 local tags from an AOI (`VAB_SKT_AOI_TCP_CLIENT`), imported it through Studio and
+A downstream project removed 5 local tags from an AOI (`Lib_Socket_Client`), imported it through Studio and
 re-saved. Afterwards the instance tag decoded to `None`, `db_export_routine()` wrote the AOI as a `<DataType>` (not an
 `<AddOnInstructionDefinition>`), and Studio refused the import ("Unable to fix-up references to discarded User-Defined
 Data Type ... collides with an Add-On Instruction").
@@ -6464,7 +6464,7 @@ messages with no Source/Destination tag). The configuration IS readable, so expo
   `0x01` a 428-byte numeric blob, `0x65` LocalElement, `0x66` service code / SLC read-write code, `0x67` RemoteElement,
   `0x68` message kind (2 CIP Generic, 3 SLC typed), `0x70` DestinationTag. Offsets are in the module docstring.
   Element references are `@tagobjectid@.@memberobjectid@[n]` placeholders; the member id is a **comps object id**
-  (not the hex-OID key the comment code uses — that mix-up made 5 of 14 BPM messages fail to decode at first).
+  (not the hex-OID key the comment code uses — that mix-up made 5 of 14 messages fail to decode at first).
 - **`ConnectionPath` is stored as encoded CIP path bytes**, never the module name: `1 3` = backplane slot 3, `0x12 len
   "ip"` = Ethernet, `1f 00` = `THIS`, hops chain. Studio prints a module name when the path points at a project
   module, so `_message_config_params()` reverse-maps `2, <ip>`, `1, <ip's bridge slot>, 2, <ip>` and `1, <slot>`

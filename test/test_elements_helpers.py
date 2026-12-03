@@ -219,7 +219,7 @@ def test_udt_scalar_to_xml_scalar_member_infinity_uses_truncated_form():
 
 def test_resolve_bit_target_prefers_declaration_order_fallback():
     # Regression test for a real, previously-unresolved bug (a downstream
-    # agent hit it live): a real UDT ("LugWrk") had 4 BIT members whose own
+    # agent hit it live): a real UDT ("ItemWrk") had 4 BIT members whose own
     # 0x6c value (596) matched no known member's 0x60 at all, leaving
     # Target unresolved entirely -- Studio 5000's Import Routine then
     # rejected the exported L5X ("Required property 'Target' was missing").
@@ -230,8 +230,8 @@ def test_resolve_bit_target_prefers_declaration_order_fallback():
     # return a wrong-but-non-None name instead.
     offset60_to_name = {640: "SomeOtherPlainField"}  # coincidental collision
     assert (
-        _resolve_bit_target(596, 640, offset60_to_name, "ZZZZZZZZZZLugWrk9")
-        == "ZZZZZZZZZZLugWrk9"
+        _resolve_bit_target(596, 640, offset60_to_name, "ZZZZZZZZZZItemWrk9")
+        == "ZZZZZZZZZZItemWrk9"
     )
 
 
@@ -258,10 +258,10 @@ def test_resolve_bit_target_returns_none_when_nothing_resolves():
 def test_member_to_xml_bit_member_includes_target_and_bit_number():
     member = Member(
         "ActvtnArea", "ActvtnArea", "BIT", 0, "Decimal", False,
-        "ZZZZZZZZZZLugWrk9", 0, "Read/Write",
+        "ZZZZZZZZZZItemWrk9", 0, "Read/Write",
     )
     xml = member.to_xml()
-    assert 'Target="ZZZZZZZZZZLugWrk9"' in xml
+    assert 'Target="ZZZZZZZZZZItemWrk9"' in xml
     assert 'BitNumber="0"' in xml
 
 
@@ -283,7 +283,7 @@ def test_decorated_real_literal_finite_uses_short_form():
     # any value needing more than 6 significant digits to round-trip to
     # the same float32 bit pattern -- found via a real Studio 5000 "Tag
     # Name Collision / Data Compare" dialog showing several REAL members
-    # (LugMn, Frequency, RPM, etc.) each differing from ours only in
+    # (ItemMn, Frequency, RPM, etc.) each differing from ours only in
     # digit count despite the underlying decoded bytes being correct. The
     # value below (a real float32 bit pattern) needs 7 significant digits
     # to round-trip -- "%.6g" silently produces "0.404762", which does NOT
@@ -336,7 +336,7 @@ def test_decode_single_udt_element_two_real_levels_of_struct_nesting():
     # calling _decode_scalar_member(depth+1), again inside _decode_scalar_member
     # calling _decode_single_udt_element(depth+1)), silently halving the
     # usable nesting depth from the documented 3 levels to effectively 1. A
-    # real UDT only 2 real levels deep (LugWrk -> Lug -> LugErrorCode) had
+    # real UDT only 2 real levels deep (ItemWrk -> Item -> ItemErrorCode) had
     # its innermost member ("ErrorCd") silently decode to {} well within the
     # intended limit -- which renders as a bare "[]" in the L5K literal,
     # a shape Studio 5000 rejects on import.
@@ -380,7 +380,7 @@ def test_decode_single_udt_element_unsigned_integer_members_not_empty_dict():
     # instead of a real int. Downstream, _udt_scalar_to_xml() then treated
     # the empty dict as a nested UDT, got nothing back, and silently dropped
     # the member from Decorated output entirely -- confirmed against a real
-    # AOI instance (VAB_SQL_ParseTDSResponse_Inst/LastErrorClass+LastErrorState,
+    # AOI instance (Lib_ParseTDSResponse_Inst/LastErrorClass+LastErrorState,
     # both USINT) where this caused Studio 5000 to reject the exported L5X
     # ("Data type mismatch") since the L5K and Decorated blocks for the same
     # tag disagreed. Fixed by adding all four unsigned types to _PRIM with
@@ -605,11 +605,11 @@ def test_get_type_size_rounds_up_to_multiple_of_4_not_merely_even():
     # total size"). The bug went undetected because the one real-world case
     # used to verify that fix (Encoder, 263 -> 264) is ambiguous: 264 is
     # both the next even number AND the next multiple of 4 above 263, so it
-    # can't distinguish the two rounding rules. A real UDT ("FenceSkid",
+    # can't distinguish the two rounding rules. A real UDT ("GuideSkid",
     # members summing to 13 bytes) exposed it: the old code returned 14
     # (even, wrong) instead of 16 (multiple of 4, correct) -- and because
     # this size was also used as an ARRAY element's stride
-    # (FenceGate.Skid[2], and by extension every element of a FenceGate[]
+    # (GuideGate.Skid[2], and by extension every element of a GuideGate[]
     # array tag beyond index 0), the 2-byte shortfall corrupted every
     # subsequent array element's decoded field values, confirmed via a real
     # Studio 5000 "Tag Name Collision" dialog.
@@ -654,7 +654,7 @@ def test_apply_dead_member_byte_corrections_is_a_noop():
     # struct, on the theory that a deleted member's old byte range keeps
     # occupying space in an already-allocated tag's data table. A real
     # Studio 5000 screenshot of a populated tag with exactly this shape
-    # (Trim_Decision: LugWrk.BfrLug -> Lug, which has a deleted member)
+    # (Trim_Decision: ItemWrk.BfrItem -> Item, which has a deleted member)
     # proved this wrong -- the real values only decode correctly using
     # each member's own *raw*, uncorrected stored byte_offset (the +2 the
     # tag's real data needed came entirely from _tag_value_blob_offset()'s
@@ -1012,7 +1012,7 @@ def _aoi_tag_record(member_ref: int, is_param: bool,
 
 def test_aoi_builder_orders_parameters_by_member_ref_not_seq_number():
     # Regression test for a real, critical bug: a real project's AOI
-    # (VAB_PowerFlex_753, 17 real parameters) had `seq_number` IDENTICAL
+    # (Lib_PowerFlex_753, 17 real parameters) had `seq_number` IDENTICAL
     # (a constant value) for 16 of its 19 RxTagCollection children --
     # AoiBuilder's old `ORDER BY seq_number` alone left SQLite's tie-break
     # order effectively arbitrary, silently scrambling the exported
@@ -1091,7 +1091,7 @@ def _order_list_record(oids) -> bytes:
 
 def test_aoi_builder_orders_by_nameless_display_list_over_member_ref():
     # A real AOI whose parameters were reordered in Studio after creation
-    # (VAB_Unicode_To_ASCII_STRING: EN/DN/ER moved above Source/Dest) kept
+    # (Lib_Unicode_To_ASCII_STRING: EN/DN/ER moved above Source/Dest) kept
     # creation-order member_refs, so ordering by member_ref exported the
     # wrong order -- which silently rebinds call-site arguments, since AOI
     # calls are positional. Studio's real display order is an ordered id
@@ -1189,8 +1189,8 @@ def test_aoi_builder_decodes_multi_dimensional_parameter():
     # comma-separated string verbatim, never actually re-encoding through
     # this raw offset) -- so the bug was invisible for any AOI this library
     # created and read back in-session. A REAL Studio 5000 save of a genuine
-    # 2D InOut parameter (VAB_SQL_ParseResponseColumns/OutputRows,
-    # VAB_SQL_Value[25,25], confirmed via Studio's own Properties dialog)
+    # 2D InOut parameter (Lib_ParseResponseColumns/OutputRows,
+    # Lib_Value[25,25], confirmed via Studio's own Properties dialog)
     # populates dimension_2 (raw offset 0x1E) too, which the old code never
     # read at all -- silently collapsing a real 2D array to dimensions="25"
     # on decode. Fixed by also reading dimension_2/dimension_3 (0x1E/0x22),

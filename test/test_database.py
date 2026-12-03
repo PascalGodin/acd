@@ -288,7 +288,7 @@ def test_module_builder_skips_hex_named_connection():
     # proof of ACD absence) and was reverted. The second, real investigation
     # (with the user directly checking Studio 5000) confirmed what this
     # actually is: a cached CIP MESSAGE connection. The project has 5 real
-    # `MSG` instructions (SLC_Stacker_Write/Read, SLC_Planer_Write/Read/
+    # `MSG` instructions (SLC_UnitA_Write/Read, SLC_UnitB_Write/Read/
     # Read2) talking to an external SLC 5/04 over DH+ through a 1756-DHRIO
     # bridge module, all with "Cache Connections" enabled -- confirmed
     # directly in Studio's own Message Configuration dialog -- and all
@@ -901,7 +901,7 @@ class TestResolveHexOidChain:
         assert _resolve_hex_oid_chain(".!02ca91b5", hex_oid_map) == ".Pt15"
 
 
-def _io_tag(name="Remote_Moulder046:1:I", data_type="AB:Generic:I:0", comments=None):
+def _io_tag(name="Rack1:1:I", data_type="AB:Generic:I:0", comments=None):
     return Tag(name, name, "Base", data_type, None, "Read/Write", None, None,
                _comments=comments or [])
 
@@ -911,16 +911,16 @@ def test_resolve_io_tag_comments_resolves_double_hex_oid_chain():
     # two chained ".!HEXOID" references (no literal array index anywhere)
     # came back completely unresolved from db_list_tag_comments() --
     # ".!02CA91B5.!0794E8EC" instead of a real, addressable
-    # "Remote_Moulder046:1:I.Pt15.Data" path.
+    # "Rack1:1:I.Pt15.Data" path.
     data_type = DataType("AB:Generic:I:0", "AB:Generic:I:0", "ProductDefined", "IO", [])
-    tag = _io_tag(comments=[(".!02CA91B5.!0794E8EC", "SORTER STOP AT MOULDER")])
+    tag = _io_tag(comments=[(".!02CA91B5.!0794E8EC", "STOP AT STATION")])
     data_types_map = {"AB:GENERIC:I:0": data_type}
     hex_oid_map = {0x02CA91B5: "Pt15", 0x0794E8EC: "Data"}
 
     _resolve_io_tag_comments([tag], data_types_map, hex_oid_map)
 
     assert tag._comments == [
-        ("Remote_Moulder046:1:I.Pt15.Data", "SORTER STOP AT MOULDER"),
+        ("Rack1:1:I.Pt15.Data", "STOP AT STATION"),
     ]
 
 
@@ -929,13 +929,13 @@ def test_resolve_io_tag_comments_leaves_unresolvable_chain_unchanged_and_warns(c
     _configure_logging(False)
 
     data_type = DataType("AB:Generic:I:0", "AB:Generic:I:0", "ProductDefined", "IO", [])
-    tag = _io_tag(comments=[(".!02CA91B5.!0794E8EC", "SORTER STOP AT MOULDER")])
+    tag = _io_tag(comments=[(".!02CA91B5.!0794E8EC", "STOP AT STATION")])
     data_types_map = {"AB:GENERIC:I:0": data_type}
     hex_oid_map = {}  # neither OID resolves
 
     _resolve_io_tag_comments([tag], data_types_map, hex_oid_map)
 
-    assert tag._comments == [(".!02CA91B5.!0794E8EC", "SORTER STOP AT MOULDER")]
+    assert tag._comments == [(".!02CA91B5.!0794E8EC", "STOP AT STATION")]
     captured = capsys.readouterr()
     assert "could not resolve I/O comment path" in captured.err
 
@@ -954,7 +954,7 @@ def test_resolve_io_tag_comments_still_resolves_bracket_shaped_array_index():
     _resolve_io_tag_comments([tag], data_types_map, {})
 
     assert tag._comments == [
-        ("Remote_Moulder046:1:I.Data[15]", "Some point comment"),
+        ("Rack1:1:I.Data[15]", "Some point comment"),
     ]
 
 

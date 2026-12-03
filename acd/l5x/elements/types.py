@@ -21,7 +21,7 @@ _PRIM = {
     # Rockwell's "typed integer" naming rather than its "bit string"
     # naming), simply missing from this table entirely until a real report
     # traced a USINT-typed AOI member (LastErrorClass/LastErrorState on
-    # VAB_SQL_ParseTDSResponse) silently decoding to an empty dict `{}`
+    # Lib_ParseTDSResponse) silently decoding to an empty dict `{}`
     # instead of a real int. Root cause: with no _PRIM entry,
     # _decode_scalar_member() fell through to `data_types_map.get("USINT")`
     # -- which resolves to a REAL, but EMPTY (cls="ProductDefined", zero

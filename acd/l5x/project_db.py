@@ -116,6 +116,7 @@ from acd.l5x.elements import (
     new_routine as _new_routine,
     new_tag as _new_tag,
 )
+from acd.l5x import read_api
 from acd.l5x.export_l5x import _log_once, configure_logging, ExportL5x
 
 _DB_FILENAME = "acd.db"
@@ -262,6 +263,7 @@ _AOI_EXECUTE_FLAG_COLUMN_BY_ROUTINE_NAME = {
 
 _SCHEMA = """
 DROP TABLE IF EXISTS proj_meta;
+DROP TABLE IF EXISTS proj_modules;
 DROP TABLE IF EXISTS proj_members;
 DROP TABLE IF EXISTS proj_data_types;
 DROP TABLE IF EXISTS proj_tag_comments;
@@ -282,6 +284,13 @@ CREATE TABLE proj_meta (
     -- open_project_db() before a rebuild would discard it. A fresh
     -- materialize() always inserts 0 here (nothing to lose yet).
     dirty INTEGER NOT NULL DEFAULT 0
+);
+
+-- Module id (8 hex digits, as used in the "&<hash>:..." names of module-generated I/O tags) -> real module
+-- name. Read-only lookup for acd/l5x/read_api.py.
+CREATE TABLE proj_modules (
+    hash TEXT PRIMARY KEY,
+    name TEXT NOT NULL
 );
 
 CREATE TABLE proj_data_types (
@@ -488,6 +497,9 @@ def _materialize(db: sqlite3.Connection, project: RSLogix5000Content, acd_path) 
         "disabled, test_edits, description) VALUES (?, '', NULL, NULL, 'false', 'false', NULL)",
         (_CONTROLLER_SCOPE,),
     )
+
+    for module_hash, module_name in read_api.collect_module_hashes(cur).items():
+        cur.execute("INSERT OR IGNORE INTO proj_modules (hash, name) VALUES (?, ?)", (module_hash, module_name))
 
     ctrl = project.controller
 
@@ -751,6 +763,8 @@ def open_project_db(acd_path, project_dir=None, rebuild: bool = False,
             probe = sqlite3.connect(str(db_file))
             try:
                 row = probe.execute("SELECT source_acd_mtime, dirty FROM proj_meta").fetchone()
+                # A DB built before proj_modules existed has no module-name lookup: rebuild it.
+                probe.execute("SELECT 1 FROM proj_modules LIMIT 1")
             except sqlite3.OperationalError:
                 # acd.db exists but has no proj_meta table -- either a plain
                 # load_acd()/ExportL5x call left raw-only tables here, or a
@@ -3141,6 +3155,27 @@ class ProjectDB:
 
     def io_addresses_by_routine(self) -> dict:
         return _io_addresses_by_routine(self.to_controller())
+
+    # ---- read-only query layer (see acd/l5x/read_api.py) ----
+
+    def describe(self, path: str, program_name: Union[str, None] = None,
+                 single_line: bool = False) -> Union[str, None]:
+        """The description Studio shows for an operand such as `"MyModule:0:I.Data.3"`, `"Tags[2].Run"` or
+        `"\MainProgram.Count"`; None when nothing is stored. See `read_api.describe()`."""
+        return read_api.describe(self._conn, path, program_name, single_line)
+
+    def operand_comments(self, prefix: Union[str, None] = None,
+                         program_name: Union[str, None] = None,
+                         single_line: bool = False) -> Dict[str, str]:
+        """`{operand: comment}` for the whole project, optionally filtered by operand prefix or program."""
+        return read_api.operand_comments(self._conn, prefix, program_name, single_line)
+
+    def module_names(self) -> List[str]:
+        return read_api.module_names(self._conn)
+
+    def module_tags(self, module: str) -> list:
+        """The tags generated for a module (`Name:I`, `Name:O`, `Name:C`, ...), under the real module name."""
+        return read_api.module_tags(self._conn, module)
 
 
 # ---- stateless db_* functions -- the recommended surface for a single edit ----

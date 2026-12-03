@@ -248,6 +248,34 @@ three RIO adapters). An earlier search failed because it assumed only one module
 positive, the differential finds only per-module ids. **Limits:** two projects so far; the local-chassis case
 is untested. The flag is not in the connection record, tag records or Nameless record (all checked).
 
+## Read-only query layer (`acd/l5x/read_api.py`, `rll.py`, `cli.py`)
+
+Added for exploring an unfamiliar project without hand-written SQL or regex. Everything reads the persistent
+project DB (`open_project_db()`); nothing writes the ACD. `ProjectDB` exposes it as methods: `describe(path)`,
+`operand_comments(prefix=None, program_name=None)`, `module_tags(module)`, `module_names()`, `rungs(routine)`,
+`st_lines(routine)`, `xref(operand)`, `tasks()`, `summary()`; `python -m acd <command> <file.ACD>` is the same
+from a shell (`--json` for machine output, `--project-dir` for the cache location).
+
+- **Module I/O tags are stored under `&<8 hex>:...`**, not the module name. The 8 hex digits are the module's
+  record id: the first four bytes (little-endian) of its `RxMapConnectionCollection` child record, identical to
+  bytes 8-11 of its Nameless record. `proj_modules` (hash -> name) is filled in `_materialize()` from that, and
+  every function here translates both ways, so callers use the names Studio shows (`MyModule:0:I.Data.3`).
+- **`describe()` order:** comment stored at exactly that address, then the UDT member description (array indices
+  ignored), then, for an alias, its target. `\Program.Tag` or `program_name=` selects a program scope.
+- **`xref()`** matches whole operand paths (`Motor` finds `Motor.Run`/`Motor[1]`, never `MotorX`), also inside
+  expressions and ST lines, follows alias tags (flagged in `via_alias`), and labels each hit `read`/`write`/
+  `readwrite` from the instruction's semantics (`rll.access_of`), not from data flow. Instructions missing from
+  the `rll._WRITES`/`_READ_WRITE` tables count as `read`, so extend them when a project uses others.
+- **`Rung` is a `str` subclass** (existing code treating a rung as text keeps working) with `.rung_index`,
+  `.comment`, `.instructions`; note `.index` is still `str.index`.
+- **Task records have two layouts** (4510-byte and 4511-byte records, fields 0x30 apart); `read_task_fields()`
+  picks the first whose type/priority/watchdog values are plausible. Verified against L5X exports of two projects.
+  Before this fix the newer layout decoded type, rate and priority as garbage while the scheduled programs
+  (read at an unshifted offset) were right.
+- **Cache versioning:** `_BUILD_VERSION` is stored in `proj_meta`; a DB built by another version is rebuilt on the
+  next open (a warning is logged if it held unexported edits). Bump it whenever a decoder change alters what
+  `_materialize()` stores.
+
 ## Connection Type / RPI (Module builder)
 
 `ModuleBuilder` reads each I/O connection's Type (Input/Output/DiagnosticInput/MotionSync/

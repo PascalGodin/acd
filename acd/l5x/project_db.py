@@ -261,9 +261,15 @@ _AOI_EXECUTE_FLAG_COLUMN_BY_ROUTINE_NAME = {
 }
 
 
+# Bump when a decoder change alters what _materialize() stores (or the schema gains a table): a cached DB built
+# by an older version is then rebuilt on the next open instead of silently serving stale data.
+_BUILD_VERSION = 3
+
 _SCHEMA = """
 DROP TABLE IF EXISTS proj_meta;
 DROP TABLE IF EXISTS proj_modules;
+DROP TABLE IF EXISTS proj_task_programs;
+DROP TABLE IF EXISTS proj_tasks;
 DROP TABLE IF EXISTS proj_members;
 DROP TABLE IF EXISTS proj_data_types;
 DROP TABLE IF EXISTS proj_tag_comments;
@@ -279,6 +285,7 @@ DROP TABLE IF EXISTS proj_aois;
 CREATE TABLE proj_meta (
     source_acd_path TEXT NOT NULL,
     source_acd_mtime REAL NOT NULL,
+    build_version INTEGER NOT NULL DEFAULT 0,
     -- Flipped to 1 by every edit method (new_tag, insert_rung, ...) in the
     -- same commit as the edit itself; checked (and warned on) by
     -- open_project_db() before a rebuild would discard it. A fresh
@@ -291,6 +298,23 @@ CREATE TABLE proj_meta (
 CREATE TABLE proj_modules (
     hash TEXT PRIMARY KEY,
     name TEXT NOT NULL
+);
+
+-- Controller tasks and their scheduled programs (read-only here; acd/l5x/read_api.py::tasks).
+CREATE TABLE proj_tasks (
+    id INTEGER PRIMARY KEY,
+    seq INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    rate TEXT,
+    priority TEXT NOT NULL,
+    watchdog TEXT NOT NULL,
+    inhibit_task TEXT NOT NULL
+);
+CREATE TABLE proj_task_programs (
+    task_id INTEGER NOT NULL REFERENCES proj_tasks(id),
+    seq INTEGER NOT NULL,
+    program_name TEXT NOT NULL
 );
 
 CREATE TABLE proj_data_types (
@@ -489,8 +513,8 @@ def _materialize(db: sqlite3.Connection, project: RSLogix5000Content, acd_path) 
     db.executescript(_SCHEMA)
     cur = db.cursor()
     cur.execute(
-        "INSERT INTO proj_meta (source_acd_path, source_acd_mtime) VALUES (?, ?)",
-        (str(acd_path), os.path.getmtime(acd_path)),
+        "INSERT INTO proj_meta (source_acd_path, source_acd_mtime, build_version) VALUES (?, ?, ?)",
+        (str(acd_path), os.path.getmtime(acd_path), _BUILD_VERSION),
     )
     cur.execute(
         "INSERT INTO proj_programs (id, name, main_routine_name, fault_routine_name, "
@@ -502,6 +526,17 @@ def _materialize(db: sqlite3.Connection, project: RSLogix5000Content, acd_path) 
         cur.execute("INSERT OR IGNORE INTO proj_modules (hash, name) VALUES (?, ?)", (module_hash, module_name))
 
     ctrl = project.controller
+
+    for t_seq, task in enumerate(getattr(ctrl, "tasks", None) or []):
+        cur.execute(
+            "INSERT INTO proj_tasks (seq, name, type, rate, priority, watchdog, inhibit_task) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (t_seq, task.name, task.type, task.rate, task.priority, task.watchdog, task.inhibit_task),
+        )
+        task_id = cur.lastrowid
+        for p_seq, scheduled in enumerate(task.scheduled_programs or []):
+            cur.execute("INSERT INTO proj_task_programs (task_id, seq, program_name) VALUES (?, ?, ?)",
+                        (task_id, p_seq, scheduled.name))
 
     skipped_placeholder_dts = 0
     for dt in ctrl.data_types:
@@ -759,12 +794,15 @@ def open_project_db(acd_path, project_dir=None, rebuild: bool = False,
     try:
         needs_rebuild = rebuild or not db_file.exists()
         was_dirty = False
+        stale_version = False
         if db_file.exists():
             probe = sqlite3.connect(str(db_file))
             try:
                 row = probe.execute("SELECT source_acd_mtime, dirty FROM proj_meta").fetchone()
-                # A DB built before proj_modules existed has no module-name lookup: rebuild it.
-                probe.execute("SELECT 1 FROM proj_modules LIMIT 1")
+                try:
+                    stale_version = probe.execute("SELECT build_version FROM proj_meta").fetchone()[0] != _BUILD_VERSION
+                except sqlite3.OperationalError:  # DB from before versioning
+                    stale_version = True
             except sqlite3.OperationalError:
                 # acd.db exists but has no proj_meta table -- either a plain
                 # load_acd()/ExportL5x call left raw-only tables here, or a
@@ -777,7 +815,7 @@ def open_project_db(acd_path, project_dir=None, rebuild: bool = False,
             else:
                 was_dirty = bool(row[1])
                 if not needs_rebuild:
-                    needs_rebuild = row[0] != os.path.getmtime(acd_path)
+                    needs_rebuild = stale_version or row[0] != os.path.getmtime(acd_path)
 
         if needs_rebuild:
             if was_dirty:
@@ -1160,7 +1198,7 @@ class ProjectDB:
 
         Navigates into a member typed as a REAL PROJECT AOI the same way
         as a plain UDT (e.g. a UDT member typed as an AOI like
-        `"VAB_MCC_IO"`) -- via the same synthetic instance-shape
+        `"Lib_MCC_IO"`) -- via the same synthetic instance-shape
         `DataType`/`_sync_data_types_map()` machinery `export_routine()`/
         `export_aoi()`/etc. already rely on for this (see CLAUDE.md's AOI
         instance-value sections). This is why this method pays for a full
@@ -1278,7 +1316,7 @@ class ProjectDB:
                 # synthetic type (via _sync_data_types_map() above) --
                 # uniformly, with no separate AOI-specific handling needed
                 # here. Found via a real report: a UDT member typed as a
-                # real project AOI (e.g. "VAB_MCC_IO") raised the exact
+                # real project AOI (e.g. "Lib_MCC_IO") raised the exact
                 # same "does not resolve" error TIMER/COUNTER/CONTROL used
                 # to, because this used to query proj_data_types directly
                 # instead of the richer map that already knows about AOIs.
@@ -1381,7 +1419,7 @@ class ProjectDB:
         Added after a real report: there was no read path anywhere for a
         comment `db_set_tag_comment()` had a write path for -- a real
         project's per-bit comments (e.g. `MyArray[0].2`
-        commented `"Tray 1 Full"` in Studio) resolve real ambiguity in
+        commented `"Bay 1 Full"` in Studio) resolve real ambiguity in
         legacy ladder logic that rung text and tag names alone don't, and
         the only way to get them before this was asking a human to relay
         each one by hand from Studio.
@@ -3169,6 +3207,30 @@ class ProjectDB:
                          single_line: bool = False) -> Dict[str, str]:
         """`{operand: comment}` for the whole project, optionally filtered by operand prefix or program."""
         return read_api.operand_comments(self._conn, prefix, program_name, single_line)
+
+    def rungs(self, routine_name: str, program_name: Union[str, None] = None,
+              aoi_name: Union[str, None] = None) -> list:
+        """The routine's rungs as `Rung` objects: a `str` (the rung text) with `.rung_index`, `.comment` and
+        `.instructions` (parsed `Instruction(name, operands, text)` tuples). See `read_api.rungs()`."""
+        return read_api.rungs(self._conn, routine_name, program_name, aoi_name)
+
+    def st_lines(self, routine_name: str, program_name: Union[str, None] = None,
+                 aoi_name: Union[str, None] = None) -> List[str]:
+        return read_api.st_lines(self._conn, routine_name, program_name, aoi_name)
+
+    def xref(self, operand: str, program_name: Union[str, None] = None, include_members: bool = True,
+             follow_aliases: bool = True) -> list:
+        """Who uses `operand`: `Reference(program, routine, rung, instruction, operand, operand_index, access,
+        via_alias)` tuples, e.g. every XIC/OTE on `Motor.Run`. See `read_api.xref()`."""
+        return read_api.xref(self._conn, operand, program_name, include_members, follow_aliases)
+
+    def tasks(self) -> list:
+        """Controller tasks with their scheduled programs in execution order."""
+        return read_api.tasks(self._conn)
+
+    def summary(self) -> dict:
+        """Counts and names (programs, tasks, modules, tags, routines, rungs, comments) for a first look."""
+        return read_api.summary(self._conn)
 
     def module_names(self) -> List[str]:
         return read_api.module_names(self._conn)

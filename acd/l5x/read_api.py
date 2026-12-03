@@ -15,6 +15,8 @@ import sqlite3
 import struct
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
+from acd.l5x import rll
+
 _HASH_PREFIX_RE = re.compile(r"^&([0-9a-fA-F]{8})(?=:|$)")
 _PROGRAM_PREFIX_RE = re.compile(r"^\\([^.\\]+)\.")
 _PATH_TOKEN_RE = re.compile(r"\[[^\]]*\]|\.[^.\[]+")
@@ -251,3 +253,186 @@ def module_tags(conn: sqlite3.Connection, module: str) -> List[ModuleTag]:
     found = [ModuleTag(_display(by_hash, n), n, dt, tt, _display(by_hash, tg) if tg else tg)
              for n, dt, tt, tg in rows]
     return sorted(found, key=lambda t: t.name.lower())
+
+
+# ---- rungs -----------------------------------------------------------------------------------------------------
+
+
+def _routine_row(conn: sqlite3.Connection, routine: str, program_name: Optional[str], aoi_name: Optional[str]):
+    if aoi_name is None and program_name is not None and program_name.upper().startswith("AOI:"):
+        aoi_name, program_name = program_name[4:], None
+    if aoi_name is not None:
+        rows = conn.execute(
+            "SELECT r.id, r.name, r.type, 'AOI:' || a.name FROM proj_routines r JOIN proj_aois a ON a.id = r.aoi_id "
+            "WHERE a.name=? COLLATE NOCASE AND r.name=? COLLATE NOCASE", (aoi_name, routine)).fetchall()
+    elif program_name is not None:
+        rows = conn.execute(
+            "SELECT r.id, r.name, r.type, p.name FROM proj_routines r JOIN proj_programs p ON p.id = r.program_id "
+            "WHERE p.name=? COLLATE NOCASE AND r.name=? COLLATE NOCASE", (program_name, routine)).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT r.id, r.name, r.type, p.name FROM proj_routines r JOIN proj_programs p ON p.id = r.program_id "
+            "WHERE r.name=? COLLATE NOCASE", (routine,)).fetchall()
+    if not rows:
+        raise KeyError("No routine named %r" % routine)
+    if len(rows) > 1:
+        raise ValueError("Routine name %r exists in several programs (%s); pass program_name="
+                         % (routine, ", ".join(sorted(r[3] for r in rows))))
+    return rows[0]
+
+
+def rungs(conn: sqlite3.Connection, routine: str, program_name: Optional[str] = None,
+          aoi_name: Optional[str] = None) -> List[rll.Rung]:
+    """The rungs of one ladder routine as `Rung` objects (a `str` subclass: the rung text, plus `.rung_index`,
+    `.comment`, `.instructions`). Raises KeyError for an unknown routine, ValueError when the name is ambiguous
+    across programs, and ValueError for a non-ladder routine (use `st_lines()`)."""
+    rid, name, kind, owner = _routine_row(conn, routine, program_name, aoi_name)
+    if kind != "RLL":
+        raise ValueError("Routine %r is type %s, not RLL" % (routine, kind))
+    return [rll.Rung(text, idx, comment, name, owner) for idx, text, comment in conn.execute(
+        "SELECT rung_index, text, comment FROM proj_rungs WHERE routine_id=? ORDER BY rung_index", (rid,))]
+
+
+def st_lines(conn: sqlite3.Connection, routine: str, program_name: Optional[str] = None,
+             aoi_name: Optional[str] = None) -> List[str]:
+    rid, _, kind, _ = _routine_row(conn, routine, program_name, aoi_name)
+    if kind != "ST":
+        raise ValueError("Routine %r is type %s, not ST" % (routine, kind))
+    return [r[0] for r in conn.execute("SELECT text FROM proj_st_lines WHERE routine_id=? ORDER BY line_index", (rid,))]
+
+
+# ---- cross reference ------------------------------------------------------------------------------------------
+
+
+class Reference(NamedTuple):
+    program: str           # program name, or "AOI:<name>" for an AOI's own logic
+    routine: str
+    rung: int              # rung index (RLL) or line index (ST)
+    instruction: str       # "XIC", "OTE", ... or "ST" for a structured-text line
+    operand: str           # the operand as written on the rung
+    operand_index: int     # position in the instruction (-1 for ST)
+    access: str            # "read", "write" or "readwrite" (see rll.access_of)
+    via_alias: Optional[str]  # alias tag name when the reference is through an alias of the queried operand
+
+
+def _like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _operand_matches(tag: str, wanted: str, include_members: bool) -> bool:
+    t, w = tag.lower(), wanted.lower()
+    if t == w:
+        return True
+    return include_members and t.startswith(w) and t[len(w)] in ".["
+
+
+def xref(conn: sqlite3.Connection, operand: str, program_name: Optional[str] = None,
+         include_members: bool = True, follow_aliases: bool = True) -> List[Reference]:
+    """Every rung (and ST line) that uses `operand`, with the instruction type -- "who reads / writes this".
+
+    `operand` is written as in the logic (`Motor.Run`, `MyModule:0:I.Data.3`, `Tags[2]`). With
+    `include_members` (default) a query for `Motor` also finds `Motor.Run` and `Motor[1]`; a query for `Motor.Run`
+    finds only that member and its sub-members. With `follow_aliases`, alias tags that point at the operand are
+    searched too and flagged in `via_alias`. `program_name` limits the search to one program (`"AOI:Name"` for an
+    AOI's logic). Results are in project order (program, routine, rung, operand position).
+    """
+    queries: List[Tuple[str, Optional[str]]] = [(operand, None)]
+    if follow_aliases:
+        by_hash, _ = _module_maps(conn)
+        for name, target in conn.execute("SELECT name, target FROM proj_tags WHERE tag_type='Alias' AND target IS NOT NULL"):
+            shown = _display(by_hash, target)
+            for wanted in (operand,):
+                if _operand_matches(shown, wanted, include_members) or _operand_matches(wanted, shown, False):
+                    suffix = wanted[len(shown):] if wanted.lower().startswith(shown.lower()) else ""
+                    queries.append((name + suffix, name))
+    results: List[Reference] = []
+    seen = set()
+    for wanted, alias in queries:
+        like = "%" + _like_escape(wanted) + "%"
+        scope = ""
+        args: List[object] = [like]
+        if program_name is not None:
+            scope = " AND owner = ? COLLATE NOCASE"
+            args.append(program_name)
+        rll_rows = conn.execute(
+            "SELECT owner, routine, rung_index, text FROM (SELECT COALESCE(p.name, 'AOI:' || a.name) AS owner, "
+            "r.name AS routine, g.rung_index, g.text, r.id AS rid FROM proj_rungs g JOIN proj_routines r ON "
+            "r.id = g.routine_id LEFT JOIN proj_programs p ON p.id = r.program_id LEFT JOIN proj_aois a ON "
+            "a.id = r.aoi_id) WHERE text LIKE ? ESCAPE '\\'" + scope + " ORDER BY rid, rung_index", args).fetchall()
+        for owner, routine, index, text in rll_rows:
+            for ins in rll.parse_instructions(text):
+                for pos, op in enumerate(ins.operands):
+                    for tag in rll.operand_tags(op):
+                        if _operand_matches(tag, wanted, include_members):
+                            ref = Reference(owner, routine, index, ins.name, op, pos,
+                                            rll.access_of(ins.name, pos), alias)
+                            if ref not in seen:
+                                seen.add(ref)
+                                results.append(ref)
+        st_rows = conn.execute(
+            "SELECT owner, routine, line_index, text FROM (SELECT COALESCE(p.name, 'AOI:' || a.name) AS owner, "
+            "r.name AS routine, s.line_index, s.text, r.id AS rid FROM proj_st_lines s JOIN proj_routines r ON "
+            "r.id = s.routine_id LEFT JOIN proj_programs p ON p.id = r.program_id LEFT JOIN proj_aois a ON "
+            "a.id = r.aoi_id) WHERE text LIKE ? ESCAPE '\\'" + scope + " ORDER BY rid, line_index", args).fetchall()
+        for owner, routine, index, text in st_rows:
+            for tag in rll.operand_tags(text):
+                if _operand_matches(tag, wanted, include_members):
+                    ref = Reference(owner, routine, index, "ST", tag, -1, "read", alias)
+                    if ref not in seen:
+                        seen.add(ref)
+                        results.append(ref)
+    return results
+
+
+# ---- tasks ---------------------------------------------------------------------------------------------------
+
+
+class TaskInfo(NamedTuple):
+    name: str
+    type: str                 # CONTINUOUS, PERIODIC or EVENT
+    rate: Optional[str]
+    priority: str
+    watchdog: str
+    inhibited: bool
+    programs: Tuple[str, ...]  # scheduled programs in execution order
+
+
+def tasks(conn: sqlite3.Connection) -> List[TaskInfo]:
+    """Controller tasks with their scheduled programs, in project order. Empty for a DB built before task
+    support (it is rebuilt automatically the next time the project is opened)."""
+    try:
+        rows = conn.execute("SELECT id, name, type, rate, priority, watchdog, inhibit_task FROM proj_tasks "
+                            "ORDER BY seq").fetchall()
+    except sqlite3.OperationalError:
+        return []
+    result = []
+    for tid, name, kind, rate, priority, watchdog, inhibit in rows:
+        programs = tuple(r[0] for r in conn.execute(
+            "SELECT program_name FROM proj_task_programs WHERE task_id=? ORDER BY seq", (tid,)))
+        result.append(TaskInfo(name, kind, rate, priority, watchdog, str(inhibit).lower() == "true", programs))
+    return result
+
+
+# ---- summary -------------------------------------------------------------------------------------------------
+
+
+def summary(conn: sqlite3.Connection) -> Dict[str, object]:
+    """Counts and names for a first look at an unfamiliar project."""
+    def count(sql: str) -> int:
+        try:
+            return conn.execute(sql).fetchone()[0]
+        except sqlite3.OperationalError:
+            return 0
+    return {
+        "programs": [r[0] for r in conn.execute("SELECT name FROM proj_programs WHERE id != 0 ORDER BY id")],
+        "tasks": [t.name for t in tasks(conn)],
+        "modules": count("SELECT COUNT(*) FROM proj_modules"),
+        "controller_tags": count("SELECT COUNT(*) FROM proj_tags WHERE program_id = 0"),
+        "program_tags": count("SELECT COUNT(*) FROM proj_tags WHERE program_id != 0"),
+        "routines": count("SELECT COUNT(*) FROM proj_routines"),
+        "rungs": count("SELECT COUNT(*) FROM proj_rungs"),
+        "st_lines": count("SELECT COUNT(*) FROM proj_st_lines"),
+        "data_types": count("SELECT COUNT(*) FROM proj_data_types"),
+        "aois": count("SELECT COUNT(*) FROM proj_aois"),
+        "comments": count("SELECT COUNT(*) FROM proj_tag_comments"),
+    }

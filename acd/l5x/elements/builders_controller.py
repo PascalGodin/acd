@@ -611,6 +611,41 @@ class ProgramBuilder(L5xElementBuilder):
 
 _TASK_TYPE_MAP = {1: "EVENT", 2: "PERIODIC", 4: "CONTINUOUS"}
 
+# Two record layouts have been seen for the task fields below. Layout 0 is the original one the offsets were
+# reverse-engineered from (4510-byte record); layout 1 (4511-byte record, newer firmware) has the same fields
+# shifted 0x30 bytes later. Verified against Studio L5X exports of two projects: type, rate, priority and watchdog
+# of every task match under the matching layout.
+_TASK_LAYOUT_SHIFTS = (0x0, 0x30)
+
+
+def _task_fields(record: bytes, shift: int):
+    rate_us = struct.unpack_from("<I", record, 0x106C + shift)[0]
+    type_val = struct.unpack_from("<H", record, 0x10F6 + shift)[0]
+    priority = struct.unpack_from("<H", record, 0x10F8 + shift)[0]
+    watchdog_us = struct.unpack_from("<I", record, 0x110A + shift)[0]
+    disable_update = record[0x112E + shift]
+    return rate_us, type_val, priority, watchdog_us, disable_update
+
+
+def _task_layout_is_plausible(fields) -> bool:
+    _, type_val, priority, watchdog_us, disable_update = fields
+    return (type_val in _TASK_TYPE_MAP and 0 <= priority <= 15 and watchdog_us % 1000 == 0
+            and 0 < watchdog_us <= 2_000_000_000 and disable_update in (0, 1))
+
+
+def read_task_fields(record: bytes):
+    """(rate_us, type code, priority, watchdog_us, disable_update_outputs) from a task record, trying each known
+    layout and keeping the first whose values are all in range. Falls back to layout 0 when none is."""
+    for shift in _TASK_LAYOUT_SHIFTS:
+        try:
+            fields = _task_fields(record, shift)
+        except (struct.error, IndexError):
+            continue
+        if _task_layout_is_plausible(fields):
+            return fields
+    return _task_fields(record, 0)
+
+
 @dataclass
 class TaskBuilder(L5xElementBuilder):
     def build(self, comment_id_to_program: Dict[int, str]) -> Task:
@@ -622,11 +657,7 @@ class TaskBuilder(L5xElementBuilder):
 
         # All task config fields live within ext[0x01], accessed via absolute BLOB offsets.
         # These offsets were reverse-engineered from a real sample project.
-        rate_us = struct.unpack_from("<I", record, 0x106C)[0]
-        type_val = struct.unpack_from("<H", record, 0x10F6)[0]
-        priority = struct.unpack_from("<H", record, 0x10F8)[0]
-        watchdog_us = struct.unpack_from("<I", record, 0x110A)[0]
-        disable_update = record[0x112E]
+        rate_us, type_val, priority, watchdog_us, disable_update = read_task_fields(record)
 
         task_type = _TASK_TYPE_MAP.get(type_val, "PERIODIC")
         rate_str = str(rate_us // 1000) if task_type != "CONTINUOUS" else None

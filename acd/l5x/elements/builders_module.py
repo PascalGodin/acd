@@ -20,6 +20,15 @@ _CONNECTION_TYPE_BY_CODE: Dict[int, str] = {
     48: "StandardDataDriven",
 }
 
+def module_inhibited(e1: bytes) -> str:
+    """Module Inhibited flag: bit 2 (0x04) of byte 0x14 of extended attribute 0x1.
+
+    Found by differential analysis against an L5X export of a 48-module project: set on exactly the 3
+    inhibited modules, clear on the other 44 that carry the attribute. See CLAUDE.md "Module Inhibited".
+    """
+    return "true" if len(e1) > 0x14 and (e1[0x14] & 0x04) else "false"
+
+
 @dataclass
 class ModuleBuilder(L5xElementBuilder):
     # Map from modid (u32) → module name, built by ControllerBuilder and passed in.
@@ -190,6 +199,7 @@ class ModuleBuilder(L5xElementBuilder):
         vendor        = struct.unpack("<H", e1[0x02:0x04])[0]
         product_type  = struct.unpack("<H", e1[0x04:0x06])[0]
         product_code  = struct.unpack("<H", e1[0x06:0x08])[0]
+        inhibited     = module_inhibited(e1)
         # bit 7 of the major byte is a flag; strip it to get the firmware revision.
         major         = e1[0x08] & 0x7F
         minor         = e1[0x09]
@@ -349,7 +359,7 @@ class ModuleBuilder(L5xElementBuilder):
             minor,
             parent_name,
             parent_port,
-            "false",        # Inhibited: always false in practice; no known bit
+            inhibited,      # Inhibited: see module_inhibited()
             major_fault,
             _ekey_state=ekey_state,
             _slot=slot,

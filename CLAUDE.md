@@ -238,6 +238,16 @@ caused three false "bugs" in one verification pass before being caught):
   I/O tags are wrongly emitting `<Tag>`/`<Comments>` content when they never actually would be
   in a real full-project export — filter by `not tag._l5x_exclude` first when spot-checking.
 
+## Module Inhibited
+
+`Module.inhibited` is bit 2 (mask 0x04) of byte 0x14 of the module record's extended attribute 0x1 (see
+`module_inhibited()` in `builders_module.py`). Found against an L5X export of CPM_TrimmerSorter: the L5X
+had 3 inhibited modules (all PowerFlex 700 drives) out of 48; the bit is set on exactly those 3 and clear on
+the other 44 modules that have attribute 0x1. An earlier search failed because it assumed only one module was
+inhibited: with a single positive, the differential finds only per-module ids. **Limits:** one project, and the
+positives share one drive model, so it is unconfirmed for other module types. The record is not
+in the Standard connection record, tag records, or Nameless record (all checked).
+
 ## Connection Type / RPI (Module builder)
 
 `ModuleBuilder` reads each I/O connection's Type (Input/Output/DiagnosticInput/MotionSync/

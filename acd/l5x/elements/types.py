@@ -84,6 +84,12 @@ def _is_string_family_type(type_name: str, data_types_map: Dict[str, 'DataType']
     dt = data_types_map.get(t)
     return dt is not None and dt.family == "StringFamily"
 
+def _clamped_string_len(length: int, capacity: int) -> int:
+    """A string's LEN as written into L5K/L5X: the stored value limited to 0..capacity. Reads report the stored
+    value as is (it can be garbage); an out-of-range LEN is not importable, so writers clamp it."""
+    return max(0, min(length, capacity))
+
+
 def _string_family_capacity(type_name: str, data_types_map: Dict[str, 'DataType']) -> int:
     """Return the configured character capacity of a string-family type.
 

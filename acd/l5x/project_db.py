@@ -263,7 +263,7 @@ _AOI_EXECUTE_FLAG_COLUMN_BY_ROUTINE_NAME = {
 
 # Bump when a decoder change alters what _materialize() stores (or the schema gains a table): a cached DB built
 # by an older version is then rebuilt on the next open instead of silently serving stale data.
-_BUILD_VERSION = 4
+_BUILD_VERSION = 5
 
 _SCHEMA = """
 DROP TABLE IF EXISTS proj_meta;

@@ -5,6 +5,7 @@ from typing import Dict, List, Tuple, Union
 
 from .base import _sanitize_xml_text
 from .types import _PRIM, _get_type_size, _is_bit_overlay, _is_string_family_type, _string_family_capacity
+from .types import _clamped_string_len
 
 
 def _l5k_prim_literal(dt_upper: str, val) -> str:
@@ -46,9 +47,9 @@ def _l5k_udt_literal(dt_name: str, values, data_types_map: Dict[str, 'DataType']
         return "[" + ",".join(_l5k_udt_literal(dt_name, v, data_types_map) for v in values) + "]"
 
     if _is_string_family_type(dt_name, data_types_map):
-        length = values.get("LEN", 0)
         text = values.get("DATA", "")
         cap = _string_family_capacity(dt_name, data_types_map)
+        length = _clamped_string_len(values.get("LEN", 0), cap)
         return f"[{length},{_l5k_string_padded(text, cap)}]"
 
     dt_obj = data_types_map.get(dt_name.upper())
@@ -781,8 +782,8 @@ def _udt_scalar_to_xml(dt_name: str, values: dict,
     # another struct) -- render the same LEN/DATA shape used everywhere else,
     # with the DATA member's DataType matching the outer type's own name.
     if _is_string_family_type(dt_name, data_types_map):
-        length = values.get("LEN", 0)
         text = values.get("DATA", "")
+        length = _clamped_string_len(values.get("LEN", 0), _string_family_capacity(dt_name, data_types_map))
         return (
             f'<DataValueMember Name="LEN" DataType="DINT" Radix="Decimal" Value="{length}"/>'
             f'<DataValueMember Name="DATA" DataType="{dt_name}" Radix="ASCII">'

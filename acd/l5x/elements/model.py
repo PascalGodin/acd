@@ -31,7 +31,7 @@ from .rendering import (
     _udt_array_to_xml,
     _udt_scalar_to_xml,
 )
-from .types import _PRIM, _is_string_family_type, _string_family_capacity
+from .types import _PRIM, _clamped_string_len, _is_string_family_type, _string_family_capacity
 
 
 @dataclass
@@ -557,9 +557,9 @@ class Tag(L5xElement):
                 # padded with $00 to the type's full capacity) and a separate
                 # Data Format="String" Length="N" block with the plain quoted
                 # text, verified against a real scalar STRING tag's L5X.
-                length = iv.get("LEN", 0)
                 text = iv.get("DATA", "")
                 cap = _string_family_capacity(dt_base, self._data_types_map)
+                length = _clamped_string_len(iv.get("LEN", 0), cap)
                 l5k_body = f"[{length},{_l5k_string_padded(text, cap)}]"
                 data_xml = (
                     f'<Data Format="L5K">\n<![CDATA[{l5k_body}]]>\n</Data>'

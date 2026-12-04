@@ -240,13 +240,16 @@ def _decode_string_family_value(
     cap = _string_family_capacity(type_name, data_types_map)
     if offset + 4 > len(blob):
         return {"LEN": 0, "DATA": ""}
-    length = struct.unpack_from("<i", blob, offset)[0]
-    length = max(0, min(length, cap))
+    stored_length = struct.unpack_from("<i", blob, offset)[0]
+    # "LEN" is reported exactly as stored, as Studio shows it (it can be garbage, e.g. in a string that was never
+    # initialised); only the text read is limited to the type's capacity. Writers of L5K/L5X clamp it themselves
+    # (see _clamped_string_len), since a LEN beyond the capacity is not importable.
+    length = max(0, min(stored_length, cap))
     text = ""
     if offset + 4 + length <= len(blob):
         raw = blob[offset + 4: offset + 4 + length]
         text = raw.decode("latin-1")
-    return {"LEN": length, "DATA": text}
+    return {"LEN": stored_length, "DATA": text}
 
 def _decode_single_udt_element(
     blob: bytes,

@@ -3312,3 +3312,49 @@ def test_to_controller_reattaches_message_configuration_to_rehydrated_tags(acd_c
     web = next(t for t in ctrl.tags if t.name == "WebPage")
     assert web._message_params and web._message_params["MessageType"] == "CIP Generic"
     assert '<Data Format="Message">' in web.to_xml()
+
+
+def test_read_methods_reuse_one_controller_until_an_edit(acd_copy, monkeypatch):
+    db = open_project_db(str(acd_copy), verbose=False)
+    try:
+        builds = []
+        real = db.to_controller
+        monkeypatch.setattr(db, "to_controller", lambda: builds.append(1) or real())
+
+        db.new_tag("PDB_CACHE_TAG", "DINT", value=1)
+        assert db.get_tag_value("PDB_CACHE_TAG")["value"] == 1
+        assert db.get_tag_value("PDB_CACHE_TAG")["value"] == 1
+        assert db.tag_exists("PDB_CACHE_TAG") is True
+        assert len(builds) == 1                      # three reads, one rebuild
+
+        db.edit_tag("PDB_CACHE_TAG", value=5)   # an edit invalidates the memo
+        assert db.get_tag_value("PDB_CACHE_TAG")["value"] == 5
+        assert len(builds) == 2
+    finally:
+        db.close()
+
+
+def test_get_tag_value_result_can_be_mutated_without_corrupting_later_reads(acd_copy):
+    db = open_project_db(str(acd_copy), verbose=False)
+    try:
+        db.new_tag("PDB_ARR_TAG", "DINT", dimensions="3", value=[1, 2, 3])
+        first = db.get_tag_value("PDB_ARR_TAG", limit=None)
+        first["value"][0] = 999
+        assert db.get_tag_value("PDB_ARR_TAG", limit=None)["value"][0] != 999
+    finally:
+        db.close()
+
+
+def test_edit_from_another_connection_invalidates_the_memo(acd_copy):
+    import sqlite3
+    db = open_project_db(str(acd_copy), verbose=False)
+    try:
+        db.new_tag("PDB_OTHER_TAG", "DINT", value=1)
+        assert db.get_tag_value("PDB_OTHER_TAG")["value"] == 1
+        other = sqlite3.connect(str(db.project_dir / "acd.db"))
+        other.execute("UPDATE proj_tags SET initial_value='7' WHERE name='PDB_OTHER_TAG'")
+        other.commit()
+        other.close()
+        assert db.get_tag_value("PDB_OTHER_TAG")["value"] == 7
+    finally:
+        db.close()

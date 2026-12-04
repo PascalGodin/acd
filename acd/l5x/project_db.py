@@ -61,6 +61,7 @@ inside the block" caveat (they'd deadlock against the transaction's own
 held lock).
 """
 import contextlib
+import copy
 import json
 import os
 import re
@@ -2720,6 +2721,20 @@ class ProjectDB:
             ))
         return aois
 
+    def _read_controller(self) -> RSLogix5000Content:
+        """`to_controller()` memoised for READ-ONLY use (never hand this object to code that mutates it).
+
+        Rebuilding the controller is the expensive part of every read method, so looping over many tags took
+        minutes. The memo is keyed on this connection's change counter and SQLite's data_version (which moves
+        when any other connection commits), so any edit, from here or from another process, drops it.
+        """
+        key = (self._conn.total_changes, self._conn.execute("PRAGMA data_version").fetchone()[0])
+        cached = getattr(self, "_controller_cache", None)
+        if cached is None or cached[0] != key:
+            cached = (key, self.to_controller())
+            self._controller_cache = cached
+        return cached[1]
+
     def to_controller(self) -> RSLogix5000Content:
         """Rehydrate a full, fresh `Controller`/`RSLogix5000Content` object
         graph from this DB. `.tags`/`.data_types`/`.programs`/`.aois` (and
@@ -2897,7 +2912,7 @@ class ProjectDB:
     # ---- read-only convenience (thin wrappers over acd.api, against a fresh rehydration) ----
 
     def list_tags(self, program_name: Union[str, None] = None) -> List[dict]:
-        return _list_tags(self.to_controller(), program_name)
+        return _list_tags(self._read_controller(), program_name)
 
     def list_routines(self, program_name: Union[str, None] = None) -> List[dict]:
         """Name/type/line-count for every routine, WITHOUT rung/line
@@ -2916,7 +2931,7 @@ class ProjectDB:
         `db_find_tag_references()` for "who references X" instead of
         looping either one, per `acd.__init__`'s own guidance).
         """
-        return _list_routines(self.to_controller(), program_name)
+        return _list_routines(self._read_controller(), program_name)
 
     def get_datatype(self, name: str) -> dict:
         """The current shape of one UDT -- name/family/cls/description plus
@@ -3090,10 +3105,10 @@ class ProjectDB:
         ]
 
     def tag_exists(self, name: str, program_name: Union[str, None] = None) -> bool:
-        return _tag_exists(self.to_controller(), name, program_name)
+        return _tag_exists(self._read_controller(), name, program_name)
 
     def get_project_summary(self) -> dict:
-        return _get_project_summary(self.to_controller())
+        return _get_project_summary(self._read_controller())
 
     def get_routine(self, routine_name: str, program_name: Union[str, None] = None,
                      aoi_name: Union[str, None] = None) -> dict:
@@ -3153,7 +3168,7 @@ class ProjectDB:
             routine_id = self._routine_id(routine_name, program_name, aoi_name)
         except KeyError:
             scope = f"AOI:{aoi_name}" if aoi_name is not None else program_name
-            routine = _get_routine(self.to_controller(), routine_name, scope)
+            routine = _get_routine(self._read_controller(), routine_name, scope)
             return {
                 "name": routine.name,
                 "type": routine.type,
@@ -3185,14 +3200,14 @@ class ProjectDB:
 
     def get_tag_value(self, tag_name: str, program_name: Union[str, None] = None,
                        offset: int = 0, limit: Union[int, None] = 50) -> dict:
-        return _get_tag_value(self.to_controller(), tag_name, program_name, offset, limit)
+        return copy.deepcopy(_get_tag_value(self._read_controller(), tag_name, program_name, offset, limit))
 
     def find_tag_references(self, name: str, regex: bool = False,
                              include_text: bool = True) -> List[tuple]:
-        return _find_tag_references(self.to_controller(), name, regex, include_text)
+        return _find_tag_references(self._read_controller(), name, regex, include_text)
 
     def io_addresses_by_routine(self) -> dict:
-        return _io_addresses_by_routine(self.to_controller())
+        return _io_addresses_by_routine(self._read_controller())
 
     # ---- read-only query layer (see acd/l5x/read_api.py) ----
 

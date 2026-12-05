@@ -1058,3 +1058,48 @@ def test_tag_value_offset_when_the_value_attribute_is_among_the_parsed_records()
     db.execute("CREATE TABLE comps (object_id INTEGER, record BLOB)")
     db.execute("INSERT INTO comps VALUES (7, ?)", (record,))
     assert _read_tag_initial_value(db.cursor(), 7, "INT", 30, is_array=True) == values
+
+
+def test_module_parent_resolves_via_comment_id_when_blob_module_id_is_zero():
+    # Regression test for issue #5: a 1734-AENTR adapter (and some other modules)
+    # has 0 in the module-id field of its extended attribute 0x1, so modules
+    # plugged into it could not be matched to it and fell back to parent
+    # "Local". The module's id is also stored in the record's comment_id
+    # (u32 at raw offset 12); it equals the blob field on every module that has one.
+    import struct
+
+    Unzip("../resources/Test_IO.ACD").write_files("build")
+    exp = ExportL5x("../resources/Test_IO.ACD", "build")
+    cur = exp._cur
+    cur.execute(
+        "SELECT parent_id, object_id, seq_number, record FROM comps WHERE comp_name='IOCARD1'"
+    )
+    coll_id, _, seq, rec = cur.fetchone()
+    rec = bytearray(rec)
+    from acd.generated.comps.rx_generic import RxGeneric
+
+    r = RxGeneric.from_bytes(bytes(rec))
+    e1 = bytes([x for x in r.extended_records if x.attribute_id == 1][0].value)
+    base = bytes(rec).find(e1)
+    assert base > 0
+
+    def make(name, oid, own_id, parent_id, port, slot):
+        b = bytearray(rec)
+        struct.pack_into("<I", b, 12, own_id)  # comment_id
+        struct.pack_into("<I", b, base + 0x2C, 0)  # blob module id left zero
+        struct.pack_into("<I", b, base + 0x16, parent_id)
+        struct.pack_into("<H", b, base + 0x1A, port)
+        struct.pack_into("<I", b, base + 0x1C, slot)
+        cur.execute(
+            "INSERT INTO comps VALUES (?,?,?,?,?,?)",
+            (oid, coll_id, name, seq + 1, 256, bytes(b)),
+        )
+
+    make("ADAPTER", 880001, 0x3DD, 1, 2, 0xFFFFFFFF)
+    make("CHILD", 880002, 0x4EE, 0x3DD, 1, 1)
+    exp._db.commit()
+
+    controller = ControllerBuilder(cur).build()
+    by_name = {m.name: m for m in controller.modules}
+    assert by_name["CHILD"].parent_module == "ADAPTER"
+    assert by_name["CHILD"]._slot == 1

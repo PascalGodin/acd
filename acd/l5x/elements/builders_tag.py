@@ -18,6 +18,30 @@ from .model import Tag
 from .rendering import _SKIP_DECORATED
 
 
+def _find_alias_path_bytes(raw_rec: bytes) -> Union[bytes, None]:
+    """Value of the alias-path attribute (0x65) of a tag record, or None.
+
+    Walks every (attribute_id u32, length u32, value) record after the 82-byte
+    header, parsed or not, and accepts a 0x65 attribute only if it decodes to
+    UTF-16 text containing an `@oid@` reference (other records carry 0x65
+    attributes with unrelated binary values).
+    """
+    pos = 82
+    n = len(raw_rec)
+    while pos + 8 <= n:
+        attr_id, length = struct.unpack_from("<II", raw_rec, pos)
+        end = pos + 8 + length
+        if end > n:
+            break
+        if attr_id == 0x65 and length >= 6 and length % 2 == 0:
+            value = raw_rec[pos + 8:end]
+            text = value.decode("utf-16-le", errors="replace")
+            if re.search(r"@[0-9a-fA-F]{1,8}@", text):
+                return value
+        pos = end
+    return None
+
+
 @dataclass
 class TagBuilder(L5xElementBuilder):
     # Project-wide, identical for every tag (see _build_hex_oid_map) -- pass
@@ -127,71 +151,77 @@ class TagBuilder(L5xElementBuilder):
         tag_type = "Base"
         target = None
 
-        # Detect alias tags: look for remaining data after RxGeneric parsing
-        # containing attribute_id=0x65 (UTF-16LE encoded alias path).
-        consumed = 82 + sum(8 + len(bytes(er.value)) for er in r.extended_records)
-        remaining = raw_rec[consumed:]
-        if len(remaining) >= 8:
-            extra_attr_id = struct.unpack("<I", remaining[:4])[0]
-            if extra_attr_id == 0x65:
-                tag_type = "Alias"
-                extra_len = struct.unpack("<I", remaining[4:8])[0]
-                if extra_len > 0 and 8 + extra_len <= len(remaining):
-                    path_bytes = remaining[8:8+extra_len]
-                    path_text = path_bytes.decode("utf-16-le", errors="replace").rstrip("\x00")
-                    # Resolve the base target tag name from data_table_instance OID.
+        # Detect alias tags: the alias path is attribute 0x65 (UTF-16LE text such
+        # as "@oid@.@member_oid@[0].3"). It is usually the last attribute, which
+        # RxGeneric leaves unparsed, but other layouts (seen on V38 projects) put
+        # other attributes after it, so walk the whole attribute stream rather
+        # than assuming a fixed position.
+        path_bytes = _find_alias_path_bytes(raw_rec)
+        if path_bytes is not None:
+            tag_type = "Alias"
+            extra_len = len(path_bytes)
+            if extra_len > 0:
+                path_text = path_bytes.decode("utf-16-le", errors="replace").rstrip("\x00")
+                # Resolve the base target tag name from data_table_instance OID.
+                # The path itself names the target object first (@oid@...); fall
+                # back to data_table_instance when it does not.
+                base_target = None
+                m_oid = re.match(r"@([0-9a-fA-F]{1,8})@", path_text)
+                if m_oid:
+                    base_target = _resolve_tag_name_from_oid(self._cur, int(m_oid.group(1), 16))
+                if base_target is None:
                     base_target = _resolve_tag_name_from_oid(self._cur, dti)
-                    if base_target is not None:
-                        target = base_target
-                        # Path format: starts with @{target_oid_hex}@ followed by
-                        # optional .@{member_oid_hex}@ or literal suffix.
-                        # Examples:
-                        #   @00d5cc47@.@fbc47e54@        -> OID Gate_Go
-                        #   @5377b0d2@[5]                 -> literal [5]
-                        #   @64ca9836@.@0c5708b9@[0].3   -> OID Data + literal [0].3
-                        subpath_parts = []
-                        if "@." in path_text:
-                            # Multiple OID references separated by @.
-                            parts = path_text.split("@.")
-                            for part in parts[1:]:
-                                if not part:
-                                    continue
-                                if part.startswith("@"):
-                                    end = part.find("@", 1)
-                                    hex_oid = part[1:end] if end >= 0 else part[1:]
-                                    literal = part[end+1:] if end >= 0 else ""
-                                    try:
-                                        oid = int(hex_oid, 16)
-                                    except ValueError:
-                                        oid = 0
-                                    if oid:
-                                        member_name = _resolve_tag_name_from_oid(self._cur, oid)
-                                        if member_name:
-                                            subpath_parts.append(member_name)
-                                    if literal:
-                                        subpath_parts.append(literal)
-                                else:
-                                    subpath_parts.append(part)
-                        elif "@" in path_text:
-                            # Single OID reference with optional literal suffix.
-                            end = path_text.find("@", 1)
-                            if end >= 0:
-                                rest = path_text[end+1:]
-                                if rest:
-                                    subpath_parts.append(rest)
-                        if subpath_parts:
-                            subpath_str = ""
-                            for sp in subpath_parts:
-                                if sp.startswith("["):
-                                    subpath_str += sp
-                                elif subpath_str:
-                                    subpath_str += "." + sp
-                                else:
-                                    subpath_str = sp
-                            if subpath_str.startswith("["):
-                                target = base_target + subpath_str
+                if base_target is not None:
+                    target = base_target
+                    # Path format: starts with @{target_oid_hex}@ followed by
+                    # optional .@{member_oid_hex}@ or literal suffix.
+                    # Examples:
+                    #   @00d5cc47@.@fbc47e54@        -> OID Gate_Go
+                    #   @5377b0d2@[5]                 -> literal [5]
+                    #   @64ca9836@.@0c5708b9@[0].3   -> OID Data + literal [0].3
+                    subpath_parts = []
+                    if "@." in path_text:
+                        # Multiple OID references separated by @.
+                        parts = path_text.split("@.")
+                        for part in parts[1:]:
+                            if not part:
+                                continue
+                            if part.startswith("@"):
+                                end = part.find("@", 1)
+                                hex_oid = part[1:end] if end >= 0 else part[1:]
+                                literal = part[end+1:] if end >= 0 else ""
+                                try:
+                                    oid = int(hex_oid, 16)
+                                except ValueError:
+                                    oid = 0
+                                if oid:
+                                    member_name = _resolve_tag_name_from_oid(self._cur, oid)
+                                    if member_name:
+                                        subpath_parts.append(member_name)
+                                if literal:
+                                    subpath_parts.append(literal)
                             else:
-                                target = base_target + "." + subpath_str
+                                subpath_parts.append(part)
+                    elif "@" in path_text:
+                        # Single OID reference with optional literal suffix.
+                        end = path_text.find("@", 1)
+                        if end >= 0:
+                            rest = path_text[end+1:]
+                            if rest:
+                                subpath_parts.append(rest)
+                    if subpath_parts:
+                        subpath_str = ""
+                        for sp in subpath_parts:
+                            if sp.startswith("["):
+                                subpath_str += sp
+                            elif subpath_str:
+                                subpath_str += "." + sp
+                            else:
+                                subpath_str = sp
+                        if subpath_str.startswith("["):
+                            target = base_target + subpath_str
+                        else:
+                            target = base_target + "." + subpath_str
 
         # Resolve !HEXOID references to member names for non-I/O tags.
         # I/O tags keep their !HEXOID refs for ControllerBuilder resolution.

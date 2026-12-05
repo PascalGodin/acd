@@ -149,6 +149,11 @@ def _stored_comment(conn: sqlite3.Connection, tag: _Resolved) -> Optional[str]:
     row = conn.execute(
         "SELECT text FROM proj_tag_comments WHERE tag_id=? AND path=? COLLATE NOCASE", (tag.tag_id, key),
     ).fetchone()
+    if row is None and not tag.rest:
+        # A tag's own description is stored under the empty path when decoded from a real ACD.
+        row = conn.execute(
+            "SELECT text FROM proj_tag_comments WHERE tag_id=? AND path=''", (tag.tag_id,),
+        ).fetchone()
     return row[0] if row else None
 
 

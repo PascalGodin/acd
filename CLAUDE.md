@@ -248,6 +248,29 @@ three RIO adapters). An earlier search failed because it assumed only one module
 positive, the differential finds only per-module ids. **Limits:** two projects so far; the local-chassis case
 is untested. The flag is not in the connection record, tag records or Nameless record (all checked).
 
+## Long connection records (1047 / 1059 bytes) — type code is not always at offset 90
+
+The type code (u16) and RPI (u32 right after it) sit at offset 90 only in 1023-byte connection records. Longer
+records (1047, 1059: drives, discrete I/O, motion) have extra leading bytes, so offset 90 held unrelated data
+(random-looking "codes", RPI ~26 million) and every such connection logged "Unrecognized connection type code" and
+fell back to the name heuristic (which guessed Input for Output connections). The bytes after the code are the same
+length in every variant, so the code sits a constant 933 bytes from the end of the record
+(`_connection_type_offset()` in `builders_module.py`: 90 / 114 / 126 for 1023 / 1047 / 1059).
+Verified against a real project and its L5X: 28 connection records, 0 warnings, Type/RPI match the L5X.
+Also learned there: code 24 = MotionAsync, 25 = MotionEvent (23 = MotionSync was known). If a new record length
+appears, check that `len - 933` still lands on a known code before trusting it. Test:
+`test/test_connection_record_layout.py` (real record bytes).
+
+## ProjectDB memoised controller
+
+Read-only `ProjectDB` methods (`list_tags`, `list_routines`, `get_tag_value`, `get_project_summary`,
+`find_tag_references`, ...) call `self._read_controller()` (`project_db.py`) instead of `to_controller()`: rebuilding the
+controller is the expensive part, and looping over many tags took minutes. The memo is keyed on
+`(conn.total_changes, PRAGMA data_version)`, so any edit, from this connection or another process, drops it
+automatically; no write path needs its own invalidation. Never hand the memoised object to code that mutates it
+(use `to_controller()` for that, and for exports, which need identity-matched objects from one call);
+`get_tag_value` returns a deep copy for the same reason. New read-only methods should use `_read_controller()`.
+
 ## Read-only query layer (`acd/l5x/read_api.py`, `rll.py`, `cli.py`)
 
 Added for exploring an unfamiliar project without hand-written SQL or regex. Everything reads the persistent

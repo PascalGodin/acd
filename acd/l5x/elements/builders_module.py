@@ -17,8 +17,24 @@ _CONNECTION_TYPE_BY_CODE: Dict[int, str] = {
     6: "Output",
     7: "DiagnosticInput",
     23: "MotionSync",
+    24: "MotionAsync",
+    25: "MotionEvent",
     48: "StandardDataDriven",
 }
+
+_CONNECTION_TAIL_LEN = 933
+
+
+def _connection_type_offset(record_len: int) -> int:
+    """Offset of the u16 type code (RPI u32 follows) in a connection record.
+
+    The fixed offset 90 only holds for 1023-byte records. Longer records (1047 = 12-byte-longer variant,
+    1059 = 36-byte-longer variant, e.g. PowerFlex 525 drives, discrete I/O, motion) carry extra bytes before
+    the type code, but the bytes after it are the same length, so the code sits a constant 933 bytes from the
+    end. Confirmed against a real project's L5X (see CLAUDE.md "Long connection records").
+    """
+    return max(90, record_len - _CONNECTION_TAIL_LEN)
+
 
 def module_inhibited(e1: bytes) -> str:
     """Module Inhibited flag: bit 2 (0x04) of byte 0x14 of extended attribute 0x1.
@@ -328,10 +344,11 @@ class ModuleBuilder(L5xElementBuilder):
             conn_type = None
             code = None
             rpi_str = "0"
-            if len(conn_raw) >= 96:
-                code = struct.unpack_from("<H", conn_raw, 90)[0]
+            type_off = _connection_type_offset(len(conn_raw))
+            if type_off + 6 <= len(conn_raw):
+                code = struct.unpack_from("<H", conn_raw, type_off)[0]
                 conn_type = _CONNECTION_TYPE_BY_CODE.get(code)
-                rpi_str = str(struct.unpack_from("<I", conn_raw, 92)[0])
+                rpi_str = str(struct.unpack_from("<I", conn_raw, type_off + 2)[0])
             if conn_type is None:
                 # Unrecognized code (or too-short record): fall back to the
                 # old name-based heuristic rather than guessing wrong, but

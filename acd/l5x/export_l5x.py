@@ -817,4 +817,18 @@ if __name__ == "__main__":
     )
 
     args = parser.parse_args()
-    ExportL5x(args.input[0], args.output[0])
+    # The output path used to be passed as ExportL5x's second positional
+    # argument, which is _temp_dir, so nothing was ever written (upstream
+    # hutcheb/acd 1a59534). Build the project and write the L5X instead.
+    export = ExportL5x(args.input[0])
+    try:
+        project = export.project
+        raw_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + project.to_xml()
+    finally:
+        export.close()
+    out_dir = os.path.dirname(args.output[0])
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(args.output[0], "w", encoding="utf-8") as f:
+        f.write(raw_xml)
+    log.info("Wrote L5X: " + args.output[0])

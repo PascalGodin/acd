@@ -991,13 +991,16 @@ class ControllerBuilder(L5xElementBuilder):
         results = self._cur.fetchall()
         if len(results) > 1:
             raise Exception("Contains more than one AOI collection")
-        _aoi_collection_object_id = results[0][1]
-        self._cur.execute(
-            "SELECT comp_name, object_id, parent_id, record_type FROM comps WHERE parent_id="
-            + str(_aoi_collection_object_id)
-            + " AND record_type=256"
-        )
-        results = self._cur.fetchall()
+        if results:
+            _aoi_collection_object_id = results[0][1]
+            self._cur.execute(
+                "SELECT comp_name, object_id, parent_id, record_type FROM comps WHERE parent_id="
+                + str(_aoi_collection_object_id)
+                + " AND record_type=256"
+            )
+            results = self._cur.fetchall()
+        # else: Add-On Instructions arrived in v16, so a v15-or-older project has
+        # no RxUDIDefinitionCollection at all (upstream hutcheb/acd e72e8b7).
         aois: List[AOI] = []
         for result in results:
             _aoi_object_id = result[1]

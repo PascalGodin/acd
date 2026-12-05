@@ -26,6 +26,8 @@ CATALOG_NUMBERS: Dict[Tuple[int, int, int], str] = {
     (1, 12, 322): "5094-AEN2TR/A",
     (1, 14, 93): "1756-L72",
     (1, 14, 94): "1756-L73",
+    (1, 14, 164): "1756-L81E",  # from upstream hutcheb/acd 021a83c (real L81E ACD)
+    (1, 14, 165): "1756-L82E",  # from upstream hutcheb/acd 021a83c (real L82E ACD)
     (1, 14, 166): "1756-L83E",
     (1, 14, 167): "1756-L84E",
     (1, 14, 168): "1756-L85E",

@@ -180,10 +180,10 @@ from acd.api import ConvertAcdToL5x
 ConvertAcdToL5x("MyController.ACD", "MyController.L5X").extract()
 ```
 
-The output is pretty-printed by default. Pass `pretty_print=False` for a compact single-line file:
+The output is compact by default, like a real Studio 5000 export. Pass `pretty_print=True` for an indented file you can read; don't import that one into Studio, which can reject the blank lines pretty-printing adds inside `<Ports>`:
 
 ```python
-ConvertAcdToL5x("MyController.ACD", "MyController.L5X", pretty_print=False).extract()
+ConvertAcdToL5x("MyController.ACD", "MyController.L5X", pretty_print=True).extract()
 ```
 
 > **Note** — The L5X serialisation captures tags, programs, routines, rungs (including rung-level `<Comment>`s), UDTs, and AOIs with their initial values, along with per-tag `<Description>` and `<Comments>` blocks. A whole-project structural comparison against a real, decades-old production Studio 5000 export found `<Tag>`, `<Module>`, `<Routine>`, `<Program>`, `<Rung>`, `<Task>`, `<DataType>`, and `<AddOnInstructionDefinition>` counts to be **exact matches**, and both tag-level `<Comments>` and rung-level `<Comment>` content checked comment-by-comment (not just counted) with **zero mismatches**. The only two known, fully-understood remaining gaps: hardware module metadata (catalog numbers, connection parameters) is not fully round-tripped because Rockwell stores those as opaque CIP identity records rather than as strings, and per-bit comments/descriptions on I/O module connections (`<Module><Connections><Connection><InputTag>/<OutputTag><Comments>`) are not yet emitted — see `CLAUDE.md`'s "Known limitations" for details.

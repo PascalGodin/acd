@@ -2587,12 +2587,17 @@ class ConvertAcdToL5x(Extract):
 
     :param PathLike acd_filename: Path to the source .ACD file.
     :param PathLike l5x_filename: Path for the output .L5X file.
-    :param bool pretty_print: Pretty-print the XML output (default True).
+    :param bool pretty_print: Pretty-print the XML output (default False).
+        Off by default because minidom's pretty-printing puts whitespace-only
+        lines between <Port> elements, and Studio 5000's import then reports
+        "Required property 'Port' was missing" (upstream hutcheb/acd 3572c04).
+        Real Studio exports are not pretty-printed either. Use True only for
+        reading the file yourself.
     """
 
     acd_filename: PathLike
     l5x_filename: PathLike
-    pretty_print: bool = True
+    pretty_print: bool = False
 
     def extract(self):
         project = ImportProjectFromFile(self.acd_filename).import_project()

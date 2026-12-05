@@ -199,6 +199,21 @@ _LIST_SECTION_NAMES = {
     "scheduled_programs": "ScheduledPrograms",
 }
 
+def _list_section_xml(attribute: str, values: list) -> str:
+    """Render one list field as its L5X section wrapper (e.g. ``tags`` ->
+    ``<Tags>...</Tags>``), skipping elements marked ``_l5x_exclude``."""
+    section_name = _LIST_SECTION_NAMES[attribute]
+    children: List[str] = []
+    for element in values:
+        if isinstance(element, L5xElement):
+            if getattr(element, "_l5x_exclude", False):
+                continue
+            children.append(element.to_xml())
+        else:
+            children.append(f"<{element}/>")
+    return f'<{section_name}>{"".join(children)}</{section_name}>'
+
+
 @dataclass
 class L5xElement:
     _name: str
@@ -218,18 +233,7 @@ class L5xElement:
                     child_list.append(attribute_value.to_xml())
                 elif isinstance(attribute_value, list):
                     if attribute in _LIST_SECTION_NAMES:
-                        section_name = _LIST_SECTION_NAMES[attribute]
-                        new_child_list: List[str] = []
-                        for element in attribute_value:
-                            if isinstance(element, L5xElement):
-                                if getattr(element, "_l5x_exclude", False):
-                                    continue
-                                new_child_list.append(element.to_xml())
-                            else:
-                                new_child_list.append(f"<{element}/>")
-                        child_list.append(
-                            f'<{section_name}>{"".join(new_child_list)}</{section_name}>'
-                        )
+                        child_list.append(_list_section_xml(attribute, attribute_value))
                 else:
                     if attribute == "cls":
                         attribute = "class"

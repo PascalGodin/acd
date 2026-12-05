@@ -10,6 +10,7 @@ from acd.l5x.port_structures import PORT_STRUCTURES
 from .base import (
     L5xElement,
     _escape_xml_attr,
+    _list_section_xml,
     _multiline_xml_text,
     _sanitize_xml_text,
     _validate_rll_rung_syntax,
@@ -1712,35 +1713,67 @@ class Controller(L5xElement):
         return self._alias_tags
 
     def to_xml(self) -> str:
+        # Studio 5000's schema fixes the <Controller> child order:
+        #   Description, RedundancyInfo, Security, SafetyInfo, DataTypes, Modules,
+        #   AddOnInstructionDefinitions, Tags, Programs, Tasks, CST, WallClockTime,
+        #   Trends, DataLogs, TimeSynchronize, EthernetPorts
+        # (checked against resources/ACDTestsWithAOI.L5X, a real Studio export).
+        # The base to_xml() emits list sections in dataclass field order, which
+        # puts AddOnInstructionDefinitions after Tasks; Studio rejects that on a
+        # full-project import ("Element <AddOnInstructionDefinitions> is in the
+        # wrong order"). Ported from upstream hutcheb/acd 96b86a6 / 5088b40.
         base = super().to_xml()
-        # Split at the end of the opening <Controller ...> tag so we can inject
-        # structural stubs before the data sections and post-sections after them.
-        idx = base.index(">")
-        open_tag = base[: idx + 1]
-        inner = base[idx + 1 : -len("</Controller>")]
+        open_tag = base[: base.index(">") + 1]
         desc_xml = ""
         if self._description:
             desc = _multiline_xml_text(self._description)
             desc_xml = f'<Description>\n<![CDATA[{desc}]]>\n</Description>'
         # RedundancyInfo: Enabled comes from binary; no pad attributes in golden.
         redundancy_enabled_str = "true" if self._redundancy_enabled else "false"
-        redundancy_info = (
-            f'<RedundancyInfo Enabled="{redundancy_enabled_str}" KeepTestEditsOnSwitchOver="false"/>'
+        return "".join(
+            [
+                open_tag,
+                desc_xml,
+                f'<RedundancyInfo Enabled="{redundancy_enabled_str}" KeepTestEditsOnSwitchOver="false"/>',
+                '<Security Code="0" ChangesToDetect="16#ffff_ffff_ffff_ffff"/>',
+                '<SafetyInfo/>',
+                _list_section_xml("data_types", self.data_types),
+                _list_section_xml("modules", self.modules),
+                _list_section_xml("aois", self.aois),
+                _list_section_xml("tags", self.tags),
+                _list_section_xml("programs", self.programs),
+                _list_section_xml("tasks", self.tasks),
+                '<CST MasterID="0"/>',
+                '<WallClockTime LocalTimeAdjustment="0" TimeZone="0"/>',
+                '<Trends/>',
+                '<DataLogs/>',
+                '<TimeSynchronize Priority1="128" Priority2="128" PTPEnable="true"/>',
+                self._ethernet_ports_xml(),
+                '</Controller>',
+            ]
         )
-        return (
-            open_tag
-            + desc_xml
-            + inner
-            + redundancy_info
-            + '<Security Code="0" ChangesToDetect="16#ffff_ffff_ffff_ffff"/>'
-            + '<SafetyInfo/>'
-            + '<CST MasterID="0"/>'
-            + '<WallClockTime LocalTimeAdjustment="0" TimeZone="0"/>'
-            + '<Trends/>'
-            + '<DataLogs/>'
-            + '<TimeSynchronize Priority1="128" Priority2="128" PTPEnable="true"/>'
-            + '</Controller>'
-        )
+
+    def _ethernet_ports_xml(self) -> str:
+        """<EthernetPorts> for the root CPU's integrated Ethernet port(s).
+
+        A real export of an L8xE project carries
+        ``<EthernetPorts><EthernetPort Port="1" Label="1" PortEnabled="true"/></EthernetPorts>``;
+        upstream found Studio renames and deletes the CPU module on import without it.
+        A CPU with no integrated Ethernet (e.g. L72) gets an empty ``<EthernetPorts/>``.
+        """
+        for mod in self.modules:
+            if mod.major_fault != "true":
+                continue  # not the root CPU
+            defs = PORT_STRUCTURES.get((mod.vendor, mod.product_type, mod.product_code)) or []
+            n_eth = sum(1 for d in defs if d.port_type == "Ethernet")
+            if not n_eth:
+                return "<EthernetPorts/>"
+            inner = "".join(
+                f'<EthernetPort Port="{n}" Label="{n}" PortEnabled="true"/>'
+                for n in range(1, n_eth + 1)
+            )
+            return f"<EthernetPorts>{inner}</EthernetPorts>"
+        return "<EthernetPorts/>"
 
 @dataclass
 class RSLogix5000Content(L5xElement):

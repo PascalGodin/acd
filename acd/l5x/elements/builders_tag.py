@@ -222,6 +222,12 @@ class TagBuilder(L5xElementBuilder):
                             target = base_target + subpath_str
                         else:
                             target = base_target + "." + subpath_str
+                    # A member reference after a literal index ("@oid@[4].@member@")
+                    # is not split off above; resolve any leftover @oid@ in place.
+                    def _name_for_ref(m):
+                        name = _resolve_tag_name_from_oid(self._cur, int(m.group(1), 16))
+                        return name if name else m.group(0)
+                    target = re.sub(r"@([0-9a-fA-F]{1,8})@", _name_for_ref, target)
 
         # Resolve !HEXOID references to member names for non-I/O tags.
         # I/O tags keep their !HEXOID refs for ControllerBuilder resolution.

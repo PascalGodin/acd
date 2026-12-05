@@ -1087,7 +1087,15 @@ class ControllerBuilder(L5xElementBuilder):
                         e1 = exts.get(0x001, b"")
                         if len(e1) >= 0x30:
                             modid = struct.unpack("<I", e1[0x2C:0x30])[0]
-                            modid_to_name[modid] = display_name
+                            if modid == 0:
+                                # Some modules (e.g. a 1734-AENTR adapter, rack-optimized
+                                # chassis children) leave the id field in the module
+                                # blob zero. The same id is always in the record's
+                                # comment_id (verified: equal to the blob field on every
+                                # module that has one), and children point at it.
+                                modid = struct.unpack_from("<I", bytes(mod_rec), 12)[0]
+                            if modid:
+                                modid_to_name[modid] = display_name
                 except Exception:
                     pass
 

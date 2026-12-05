@@ -112,3 +112,10 @@ def test_old_db_without_module_table_still_describes_plain_tags(conn):
     conn.execute("DROP TABLE proj_modules")
     assert read_api.describe(conn, "Motor.Run") == "Run command"
     assert read_api.display_name(conn, "&6ff3b345:0:I") == "&6ff3b345:0:I"
+
+
+def test_describe_finds_whole_tag_description_stored_under_empty_path(conn):
+    # Real ACD decoding stores a tag's own description at path "" (issue #7).
+    row = conn.execute("SELECT id FROM proj_tags WHERE name='Spare'").fetchone()
+    conn.execute("INSERT INTO proj_tag_comments (tag_id, path, text) VALUES (?, '', 'Operator Stop Button')", (row[0],))
+    assert read_api.describe(conn, "Spare") == "Operator Stop Button"

@@ -16,3 +16,24 @@ ISSUE_6 = {
 @pytest.mark.parametrize("key,name", sorted(ISSUE_6.items()))
 def test_issue_6_catalog_numbers(key, name):
     assert CATALOG_NUMBERS[key] == name
+
+
+def test_controller_catalog_number():
+    assert CATALOG_NUMBERS[(1, 14, 317)] == "1756-L905TS"
+
+
+def test_unparsed_tail_attribute_reads_last_attribute():
+    import struct
+    from types import SimpleNamespace
+
+    from acd.l5x.elements.builders_module import _unparsed_tail_attribute
+
+    parsed = [SimpleNamespace(value=b"\x00" * 4)] * 3
+    r = SimpleNamespace(extended_records=parsed)
+    off = 82 + 3 * 12
+    blob = b"\x01\x00\x0e\x00=\x01"
+    raw = bytes(off) + struct.pack("<II", 1, len(blob)) + blob
+    assert _unparsed_tail_attribute(raw, r, 1) == blob
+    # A different attribute id, or a truncated record, yields nothing.
+    assert _unparsed_tail_attribute(raw, r, 2) == b""
+    assert _unparsed_tail_attribute(raw[:off + 4], r, 1) == b""

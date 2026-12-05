@@ -45,6 +45,25 @@ def module_inhibited(e1: bytes) -> str:
     return "true" if len(e1) > 0x14 and (e1[0x14] & 0x04) else "false"
 
 
+def _unparsed_tail_attribute(raw_rec: bytes, r, attribute_id: int) -> bytes:
+    """Return the value of the record's last attribute if it has `attribute_id`.
+
+    ``RxGeneric`` leaves the last of its ``count_record`` attribute records
+    unparsed (see ``_tag_value_blob_offset``). A module record with only a
+    few attributes, such as a controller's ``Local`` module, stores its
+    identity blob (attribute 0x1) there, so it never shows up in
+    ``extended_records``. Each attribute is a u32 id, a u32 length, then the
+    value, starting right after the parsed ones.
+    """
+    off = 82 + sum(8 + len(er.value) for er in r.extended_records)
+    if off + 8 > len(raw_rec):
+        return b""
+    attr_id, length = struct.unpack_from("<II", raw_rec, off)
+    if attr_id != attribute_id or off + 8 + length > len(raw_rec):
+        return b""
+    return bytes(raw_rec[off + 8:off + 8 + length])
+
+
 @dataclass
 class ModuleBuilder(L5xElementBuilder):
     # Map from modid (u32) → module name, built by ControllerBuilder and passed in.
@@ -208,6 +227,8 @@ class ModuleBuilder(L5xElementBuilder):
 
         exts: Dict[int, bytes] = {er.attribute_id: bytes(er.value) for er in r.extended_records}
         e1 = exts.get(0x001, b"")
+        if not e1:
+            e1 = _unparsed_tail_attribute(raw_rec, r, 0x001)
         if len(e1) < 0x30:
             major_fault = "true" if name == "Local" else "false"
             return Module(name, name, "", 0, 0, 0, 0, 0, "Local", 1, "false", major_fault)

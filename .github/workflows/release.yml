@@ -1,5 +1,17 @@
 
-on: push
+name: release
+
+# This is a fork of hutcheb/acd. Building only happens for version tags (or a
+# manual run), and nothing is ever uploaded to PyPI from the fork: the PyPI
+# project name "acd-tools" belongs to upstream. Tag pushes still produce a
+# signed GitHub Release with the wheel and sdist attached.
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -33,13 +45,14 @@ jobs:
   publish-to-pypi:
     name: >-
       Publish Python 🐍 distribution 📦 to PyPI
-    if: startsWith(github.ref, 'refs/tags/')  # only publish to PyPI on tag pushes
+    # Only upstream may publish "acd-tools"; on this fork the job is always skipped.
+    if: startsWith(github.ref, 'refs/tags/') && github.repository == 'hutcheb/acd'
     needs:
     - build
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/acd-tools  # Replace <package-name> with your PyPI project name
+      url: https://pypi.org/p/acd-tools
     permissions:
       id-token: write  # IMPORTANT: mandatory for trusted publishing
 
@@ -56,8 +69,9 @@ jobs:
     name: >-
       Sign the Python 🐍 distribution 📦 with Sigstore
       and upload them to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/')
     needs:
-    - publish-to-pypi
+    - build
     runs-on: ubuntu-latest
 
     permissions:

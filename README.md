@@ -1,7 +1,7 @@
 
 ![PyPI](https://img.shields.io/pypi/v/acd-tools?label=acd-tools)
 ![PyPI - Downloads](https://img.shields.io/pypi/dm/acd-tools)
-![ACD Tools](https://github.com/hutcheb/acd/actions/workflows/acd-tools.yml/badge.svg)
+![ACD Tools](https://github.com/PascalGodin/acd/actions/workflows/acd-tools.yml/badge.svg)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=hutcheb_acd&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=hutcheb_acd)
 
 ## Rockwell ACD Project File Tools
@@ -28,13 +28,27 @@ This library parses those binary databases and exposes the project contents — 
 
 ### Installing
 
-Install this fork directly (includes the persistent project DB / `db_*` API described below —
-not yet on PyPI under this name, so `pip install acd-tools` would get a different, older
-upstream project instead):
+This fork is installed straight from GitHub. It is not published to PyPI:
+`pip install acd-tools` gets the original upstream project (hutcheb/acd), which is a
+different, older code base without the persistent project DB / `db_*` API described below.
+
+Install (Python 3.8 or newer):
 
 ```bash
 pip install git+https://github.com/PascalGodin/acd.git@main
 ```
+
+Update to the latest `main`:
+
+```bash
+pip install --upgrade --force-reinstall --no-deps git+https://github.com/PascalGodin/acd.git@main
+```
+
+`--force-reinstall` is needed because the version number in `setup.py` doesn't change with
+every commit, and a plain `--upgrade` skips the reinstall when the version is unchanged.
+`--no-deps` keeps it from also reinstalling `loguru`/`kaitaistruct`.
+
+To stay on a fixed release instead of `main`, replace `@main` with a tag, e.g. `@v0.2a8`.
 
 For local development (editable install, so changes to a checked-out copy take effect
 immediately):

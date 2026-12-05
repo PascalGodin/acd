@@ -1,5 +1,8 @@
 # Auto-split from the former acd/l5x/elements.py -- see CLAUDE.md's structural-cleanup notes.
-from typing import Dict
+from typing import TYPE_CHECKING, Dict
+
+if TYPE_CHECKING:  # model.py imports this module, so only import for annotations
+    from .model import DataType, Member
 
 
 _STRING_SIZE = 88

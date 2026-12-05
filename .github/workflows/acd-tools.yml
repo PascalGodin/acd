@@ -15,18 +15,23 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ ubuntu-latest ]
+        # ubuntu-22.04: the oldest supported Python (3.8, see python_requires) has no
+        # prebuilt interpreter for ubuntu-24.04 (ubuntu-latest).
+        os: [ ubuntu-22.04 ]
         python-version: [ '3.8', '3.9', '3.10', '3.11', '3.12' ]
 
     runs-on: ${{ matrix.os }}
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
       with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
     - name: Set up Python
-      uses: actions/setup-python@v3
+      uses: actions/setup-python@v5
       with:
         python-version: '${{ matrix.python-version }}'
     - name: Install dependencies
@@ -48,6 +53,6 @@ jobs:
         coverage run -m pytest
         coverage xml
     - name: SonarQube Scan
+      # Skipped where no SONAR_TOKEN secret is configured (e.g. this fork).
+      if: env.SONAR_TOKEN != ''
       uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602 # v6.0.0
-      env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}    

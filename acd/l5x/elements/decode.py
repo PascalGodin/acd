@@ -2,7 +2,10 @@
 import re
 import struct
 from sqlite3 import Cursor
-from typing import Dict, Union
+from typing import TYPE_CHECKING, Dict, Union
+
+if TYPE_CHECKING:  # model.py imports this module, so only import for annotations
+    from .model import DataType
 
 from acd.generated.comps.rx_generic import RxGeneric
 

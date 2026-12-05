@@ -1,7 +1,10 @@
 # Auto-split from the former acd/l5x/elements.py -- see CLAUDE.md's structural-cleanup notes.
 import math
 import struct
-from typing import Dict, List, Tuple, Union
+from typing import TYPE_CHECKING, Dict, List, Tuple, Union
+
+if TYPE_CHECKING:  # model.py imports this module, so only import for annotations
+    from .model import AOI, DataType, Member, Tag
 
 from .base import _sanitize_xml_text
 from .types import _PRIM, _get_type_size, _is_bit_overlay, _is_string_family_type, _string_family_capacity

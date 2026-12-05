@@ -34,19 +34,19 @@ from loguru import logger as log
 
 
 @pytest.fixture()
-async def sample_acd():
+def sample_acd():
     unzip = Unzip("../resources/CuteLogix.ACD").write_files("build")
     yield unzip
 
 
 @pytest.fixture()
-async def sbregion_dat():
+def sbregion_dat():
     db = DbExtract("build/SbRegion.Dat")
     yield db
 
 
 @pytest.fixture()
-async def comps_dat():
+def comps_dat():
     db = DbExtract("build/Comps.Dat").read()
     yield db
 

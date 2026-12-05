@@ -3139,6 +3139,47 @@ def test_project_lock_steals_a_stale_lock(tmp_path):
         lock.release()
 
 
+def _dead_pid():
+    import subprocess
+    import sys
+
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+def test_project_lock_steals_lock_of_dead_process_immediately(tmp_path):
+    lock_path = tmp_path / project_db_module._LOCK_FILENAME
+    lock_path.write_text(str(_dead_pid()))  # fresh mtime, dead owner
+
+    lock = _ProjectLock(tmp_path)
+    start = time.monotonic()
+    lock.acquire()
+    try:
+        assert time.monotonic() - start < 2
+    finally:
+        lock.release()
+
+
+def test_project_lock_does_not_steal_lock_of_live_process(tmp_path, monkeypatch):
+    monkeypatch.setattr(project_db_module, "_LOCK_TIMEOUT_SECONDS", 0.3)
+    lock_path = tmp_path / project_db_module._LOCK_FILENAME
+    lock_path.write_text(str(os.getpid()))
+
+    with pytest.raises(TimeoutError):
+        _ProjectLock(tmp_path).acquire()
+    assert lock_path.exists()
+
+
+def test_project_lock_does_not_steal_lock_with_unreadable_pid(tmp_path, monkeypatch):
+    monkeypatch.setattr(project_db_module, "_LOCK_TIMEOUT_SECONDS", 0.3)
+    lock_path = tmp_path / project_db_module._LOCK_FILENAME
+    lock_path.write_text("")
+
+    with pytest.raises(TimeoutError):
+        _ProjectLock(tmp_path).acquire()
+
+
 # ---- transactions ----
 
 def test_transaction_commits_all_edits_together(acd_copy):

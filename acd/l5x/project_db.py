@@ -160,6 +160,57 @@ _LOCK_TIMEOUT_SECONDS = 30
 _LOCK_STALE_SECONDS = 120
 
 
+def _pid_is_alive(pid: int) -> bool:
+    """Best-effort check that process `pid` is still running. Errs toward
+    True (alive) whenever it can't tell, so a live holder is never robbed of
+    its lock. Works on POSIX (`os.kill(pid, 0)`) and Windows (`OpenProcess`).
+    """
+    if pid <= 0:
+        return True
+    if pid == os.getpid():
+        return True
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED
+            if not handle:
+                # 87 = ERROR_INVALID_PARAMETER: no such process.
+                return ctypes.GetLastError() != 87
+            try:
+                code = ctypes.c_ulong()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    return code.value == 259  # STILL_ACTIVE
+                return True
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    except OSError:
+        return True
+    return True
+
+
+def _lock_holder_is_dead(path: str) -> bool:
+    """True only if the lock file names a pid that is provably not running.
+    An empty/unreadable/non-numeric file (e.g. a holder between create and
+    write) is NOT treated as dead."""
+    try:
+        with open(path, "r") as f:
+            text = f.read().strip()
+        pid = int(text)
+    except (OSError, ValueError):
+        return False
+    return not _pid_is_alive(pid)
+
+
 class _ProjectLock:
     """A simple cross-process mutex over one project's `acd.db`, backed by
     an exclusively-created lock file (`project_dir/.lock`) -- not SQLite's
@@ -177,10 +228,11 @@ class _ProjectLock:
     atomic "create only if it doesn't already exist" available identically
     on Windows and POSIX, so two processes racing to acquire can never both
     succeed. A lock file older than `_LOCK_STALE_SECONDS` is assumed
-    abandoned by a crashed holder and is stolen rather than waited out
-    (an mtime-age heuristic, not real liveness detection -- simpler and
-    dependency-free, and a false "still alive" read only costs a caller an
-    extra `_LOCK_TIMEOUT_SECONDS`-long wait, never incorrect behavior).
+    abandoned by a crashed holder and is stolen rather than waited out. A
+    lock whose recorded pid is provably not running is stolen immediately
+    (`_pid_is_alive`); the mtime-age check remains as a fallback for when the
+    pid can't be judged (e.g. pid reuse), where a false "still alive" read
+    only costs an extra `_LOCK_TIMEOUT_SECONDS`-long wait.
     """
 
     def __init__(self, project_dir):
@@ -216,6 +268,16 @@ class _ProjectLock:
                             "process/connection)"
                         )
                     time.sleep(_LOCK_POLL_SECONDS)
+                    continue
+                if _lock_holder_is_dead(self._path):
+                    log.warning(
+                        f"_ProjectLock: stealing lock {self._path} -- the "
+                        "process that wrote it is no longer running"
+                    )
+                    try:
+                        os.remove(self._path)
+                    except OSError:
+                        pass
                     continue
                 if age > _LOCK_STALE_SECONDS:
                     log.warning(

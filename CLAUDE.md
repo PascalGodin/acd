@@ -6568,3 +6568,17 @@ decode read the wrong layout and produced zeros. `get_tag_value()` now returns `
   a problem). If you see `FileNotFoundError`s or `PermissionError`s across many unrelated test
   files, first check you're not missing the `conftest.py` chdir behavior or that a previous test
   crashed and left a locked SQLite file/build artifact behind.
+
+## Upstream (hutcheb/acd) relationship
+
+The fork shares no git history with hutcheb/acd: its first commit is a squashed snapshot of upstream from
+about late June 2026, so upstream changes can only be compared by content and ported by hand. Reviewed
+2026-12-05 up to upstream `c6f5927`. Ported (see `test/test_upstream_ports.py`): `<Controller>` child order
+(96b86a6), `<EthernetPorts>` descriptor (5088b40), `ConvertAcdToL5x` compact by default (3572c04), no AOI
+collection on v15-and-older projects (e72e8b7), L81E/L82E catalog and ports (021a83c, 2c326ec), and the
+`export_l5x` CLI write (1a59534). Not ported on purpose: legacy v18-v20 record layouts (`acd/record/rx.py`,
+7e1b1c4 and follow-ups; no real legacy file to test with), the TypeLess-routine-with-rungs-is-RLL fallback
+(249ee16; conflicts with this fork's deleted-routine filter), the `CIP-v-t-c` catalog placeholder and
+external catalogs, and upstream's change of `(1182, 43, 4156)` to `Promass_300_500` (it duplicates 4155 and
+looks like a typo). Already covered here in another form: sqlite close, FILETIME, UDT 0x6C/0x67/0x69
+defaults, packaging, ST line order, Region Map V38/RegnLink recovery.

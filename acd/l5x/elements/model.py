@@ -35,6 +35,28 @@ from .rendering import (
 from .types import _PRIM, _clamped_string_len, _is_string_family_type, _string_family_capacity
 
 
+
+def _type_contains_synthetic_aoi(dt, data_types_map, _seen=None) -> bool:
+    """True if ``dt`` is, or (recursively) has a member typed as, a
+    not-yet-real AOI's synthetic instance type. A UDT tag embedding such an
+    AOI member can't get a correct <Data> value either (the AOI's real instance
+    layout -- hidden BOOL host DINT, EnableIn/EnableOut -- is not guessable),
+    so Studio must self-initialize the whole tag (issue #14)."""
+    if dt is None:
+        return False
+    if getattr(dt, "_is_synthetic_aoi_instance", False):
+        return True
+    seen = _seen if _seen is not None else set()
+    if id(dt) in seen:
+        return False
+    seen.add(id(dt))
+    for m in getattr(dt, "members", None) or []:
+        mdt = (m.data_type or "").upper()
+        sub = data_types_map.get(mdt)
+        if sub is not None and _type_contains_synthetic_aoi(sub, data_types_map, seen):
+            return True
+    return False
+
 @dataclass
 class Member(L5xElement):
     name: str
@@ -504,9 +526,8 @@ class Tag(L5xElement):
         # then uses the real, ControllerBuilder-decoded instance shape.
         dt_key_check = self.data_type.split("[")[0].upper() if self.data_type else ""
         _resolved_dt_check = self._data_types_map.get(dt_key_check)
-        is_synthetic_aoi_instance = bool(
-            _resolved_dt_check is not None
-            and getattr(_resolved_dt_check, "_is_synthetic_aoi_instance", False)
+        is_synthetic_aoi_instance = _type_contains_synthetic_aoi(
+            _resolved_dt_check, self._data_types_map
         )
 
         # A type in _SKIP_DECORATED (MESSAGE, ALARM_DIGITAL, AXIS_SERVO, ...)

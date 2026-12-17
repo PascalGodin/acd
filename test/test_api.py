@@ -1304,6 +1304,27 @@ def test_tag_to_xml_omits_data_for_synthetic_aoi_instance_type():
     assert 'MyInstance' in xml
 
 
+def test_tag_to_xml_omits_data_for_udt_containing_synthetic_aoi_member():
+    # Issue #14: a UDT tag with a member typed as a db_new_aoi AOI rendered
+    # guessed L5K data that Studio rejected ("Radix not supported").
+    from acd.l5x.elements.model import new_datatype, new_member
+    project = load_acd(os.path.join("..", "resources", "CuteLogix.ACD"), verbose=False)
+    aoi = new_aoi("MyDrive")
+    aoi.parameters.append(new_aoi_parameter("Run", "BOOL", usage="Input"))
+    project.controller.aois.append(aoi)
+    udt = new_datatype("MyMotor")
+    udt.members.append(new_member("Drive", "MyDrive"))
+    udt.members.append(new_member("Speed", "DINT"))
+    project.controller.data_types.append(udt)
+    _sync_data_types_map(project)
+
+    tag = new_tag("Mtr", "MyMotor")
+    tag._data_types_map = project.controller._data_types_map
+    xml = tag.to_xml()
+    assert '<Data' not in xml
+    assert 'Mtr' in xml
+
+
 def test_tag_to_xml_renders_data_normally_for_a_real_udt_type():
     # Sanity counterpart to the test above: the synthetic-AOI omission must
     # not accidentally suppress <Data> for an ordinary, real (non-synthetic)
